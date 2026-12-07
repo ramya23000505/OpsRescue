@@ -141,8 +141,8 @@ namespace OpsRescue.Services
 
             try
             {
-                await _hubContext.Clients.All.SendAsync("ExecutionDispatched", response);
-                await _hubContext.Clients.All.SendAsync("IncidentStatusChanged", new
+                await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("ExecutionDispatched", response);
+                await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("IncidentStatusChanged", new
                 {
                     incidentId = normalizedIncidentId,
                     status = "Dispatched",
@@ -169,6 +169,14 @@ namespace OpsRescue.Services
 
             if (exec == null)
             {
+                var incidentExists = await _context.Incidents
+                    .AsNoTracking()
+                    .AnyAsync(incident => incident.IncidentId == normalizedId);
+                if (!incidentExists)
+                {
+                    throw new KeyNotFoundException($"Incident '{incidentId}' not found.");
+                }
+
                 return null;
             }
 

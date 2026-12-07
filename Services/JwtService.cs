@@ -17,11 +17,19 @@ namespace OpsRescue.Services
 
         public string GenerateToken(int userId, string username, string email, string role)
         {
-            var jwtKey = Environment.GetEnvironmentVariable("JWT_KEY")
-                ?? _config["Jwt:Key"];
-
+            var jwtKey = Environment.GetEnvironmentVariable("JWT_KEY");
             if (string.IsNullOrWhiteSpace(jwtKey))
-                throw new InvalidOperationException("Jwt:Key is missing. Configure it via user-secrets or JWT_KEY.");
+            {
+                jwtKey = _config["Jwt:Key"];
+            }
+
+            if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
+                throw new InvalidOperationException("JWT_KEY/Jwt:Key must be configured and contain at least 32 UTF-8 bytes.");
+
+            var issuer = _config["Jwt:Issuer"];
+            var audience = _config["Jwt:Audience"];
+            if (string.IsNullOrWhiteSpace(issuer) || string.IsNullOrWhiteSpace(audience))
+                throw new InvalidOperationException("Jwt:Issuer and Jwt:Audience must both be configured.");
 
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -35,8 +43,8 @@ namespace OpsRescue.Services
             };
 
             var token = new JwtSecurityToken(
-                issuer: _config["Jwt:Issuer"],
-                audience: _config["Jwt:Audience"],
+                issuer: issuer,
+                audience: audience,
                 claims: claims,
                 expires: DateTime.UtcNow.AddHours(8),
                 signingCredentials: creds

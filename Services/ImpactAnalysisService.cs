@@ -120,9 +120,11 @@ namespace OpsRescue.Services
         public async Task<List<ImpactSummaryDto>> GetActiveDisruptionsImpactSummaryAsync()
         {
             var incidents = await _context.Incidents
+                .AsNoTracking()
                 .Include(i => i.BlastRadius)
                 .Include(i => i.ExposureDossiers)
                 .OrderBy(i => i.IncidentId)
+                .Take(200)
                 .ToListAsync();
 
             return incidents.Select(inc =>

@@ -6,6 +6,7 @@ namespace OpsRescue.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize(Roles = "Admin,Operations Manager,Operations User")]
     public class SimulationController : ControllerBase
     {
         private readonly IRecoverySimulationService _simulationService;
@@ -21,7 +22,7 @@ namespace OpsRescue.Controllers
         /// </summary>
         /// <param name="incidentId">The incident ID (e.g. INC-1001, INC-1004)</param>
         [HttpGet("{incidentId}")]
-        [Authorize]
+        [Authorize(Roles = "Admin,Operations Manager,Operations User")]
         public async Task<IActionResult> GetRecoverySimulation(string incidentId)
         {
             if (string.IsNullOrWhiteSpace(incidentId))

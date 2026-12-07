@@ -7,7 +7,7 @@ namespace OpsRescue.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize]
+    [Authorize(Roles = "Admin,Operations Manager,Operations User")]
     public class TrustScoreController : ControllerBase
     {
         private readonly ITrustScoreService _trustScoreService;

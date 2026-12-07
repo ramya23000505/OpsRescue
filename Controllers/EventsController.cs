@@ -13,7 +13,7 @@ namespace OpsRescue.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize]
+    [Authorize(Roles = "Admin,Operations Manager,Operations User")]
     public class EventsController : ControllerBase
     {
         private readonly IHubContext<IncidentHub> _hubContext;
@@ -37,6 +37,7 @@ namespace OpsRescue.Controllers
             var events = await _context.OperationalEvents
                 .AsNoTracking()
                 .OrderByDescending(e => e.Id)
+                .Take(200)
                 .Select(e => MapToDto(e))
                 .ToListAsync();
 
@@ -76,7 +77,7 @@ namespace OpsRescue.Controllers
             var result = MapToDto(entity);
             try
             {
-                await _hubContext.Clients.All.SendAsync("EventCreated", result);
+                await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("EventCreated", result);
             }
             catch
             {
@@ -208,7 +209,7 @@ namespace OpsRescue.Controllers
 
             try
             {
-                await _hubContext.Clients.All.SendAsync("NewDisruptionDetected", payload);
+                await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("NewDisruptionDetected", payload);
             }
             catch
             {

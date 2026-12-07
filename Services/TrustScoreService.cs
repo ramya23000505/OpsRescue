@@ -54,12 +54,10 @@ namespace OpsRescue.Services
 
         public async Task<TrustScoreSummaryDto> GetTrustScoreSummaryAsync()
         {
-            var scores = await _context.AccountabilityTrustScores
-                .AsNoTracking()
-                .OrderByDescending(t => t.EvaluatedAt)
-                .ToListAsync();
+            var scoresQuery = _context.AccountabilityTrustScores.AsNoTracking();
 
-            if (!scores.Any())
+            var totalEvaluatedIncidents = await scoresQuery.CountAsync();
+            if (totalEvaluatedIncidents == 0)
             {
                 return new TrustScoreSummaryDto
                 {
@@ -70,8 +68,14 @@ namespace OpsRescue.Services
                 };
             }
 
-            var avgScore = scores.Average(s => s.TrustScorePct);
-            var avgVariance = (decimal)scores.Average(s => Math.Abs(s.ActualRecoveryTimeMins - s.PredictedRecoveryTimeMins));
+            var averageScore = await scoresQuery.AverageAsync(score => score.TrustScorePct);
+            var averageVariance = (decimal)await scoresQuery.AverageAsync(
+                score => Math.Abs(score.ActualRecoveryTimeMins - score.PredictedRecoveryTimeMins));
+
+            var scores = await scoresQuery
+                .OrderByDescending(score => score.EvaluatedAt)
+                .Take(100)
+                .ToListAsync();
 
             var details = scores.Select(score => new TrustScoreDetailDto
             {
@@ -90,10 +94,10 @@ namespace OpsRescue.Services
 
             return new TrustScoreSummaryDto
             {
-                OverallPlatformTrustScorePct = Math.Round(avgScore, 1),
-                OverallAccuracyGrade = avgScore >= 95 ? "Grade A (High Precision)" : "Grade B (Reliable)",
-                TotalEvaluatedIncidents = scores.Count,
-                AverageVarianceMinutes = Math.Round(avgVariance, 1),
+                OverallPlatformTrustScorePct = Math.Round(averageScore, 1),
+                OverallAccuracyGrade = averageScore >= 95 ? "Grade A (High Precision)" : "Grade B (Reliable)",
+                TotalEvaluatedIncidents = totalEvaluatedIncidents,
+                AverageVarianceMinutes = Math.Round(averageVariance, 1),
                 RecentEvaluations = details
             };
         }

@@ -8,7 +8,7 @@ namespace OpsRescue.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize]
+    [Authorize(Roles = "Admin,Operations Manager,Operations User")]
     public class IncidentsController : ControllerBase
     {
         private readonly IIncidentService _incidentService;
@@ -22,7 +22,7 @@ namespace OpsRescue.Controllers
         [ProducesResponseType(typeof(List<IncidentListDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetIncidents()
         {
-            var incidents = await _incidentService.GetIncidentsListAsync();
+            var incidents = await _incidentService.GetIncidentsListAsync(200);
             return Ok(incidents);
         }
 

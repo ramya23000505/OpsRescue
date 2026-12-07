@@ -20,15 +20,17 @@ namespace OpsRescue.Services
             _hubContext = hubContext;
         }
 
-        public async Task<List<IncidentListDto>> GetIncidentsListAsync()
+        public async Task<List<IncidentListDto>> GetIncidentsListAsync(int take = 200)
         {
+            take = Math.Clamp(take, 1, 200);
             var incidents = await _context.Incidents
                 .AsNoTracking()
                 .Include(i => i.BlastRadius)
                 .Include(i => i.ExposureDossiers)
                 .Include(i => i.SlaRiskAssessment)
-                    .ThenInclude(s => s!.ShipmentContext)
+                .ThenInclude(s => s!.ShipmentContext)
                 .OrderBy(i => i.RemainingSlaBufferMinutes)
+                .Take(take)
                 .ToListAsync();
 
             var eventByIncident = await _context.OperationalEvents
@@ -237,7 +239,7 @@ namespace OpsRescue.Services
 
             try
             {
-                await _hubContext.Clients.All.SendAsync("IncidentCreated", result);
+                await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("IncidentCreated", result);
             }
             catch
             {
@@ -282,7 +284,7 @@ namespace OpsRescue.Services
 
             try
             {
-                await _hubContext.Clients.All.SendAsync("IncidentStatusChanged", new
+                await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("IncidentStatusChanged", new
                 {
                     incidentId = normalizedId,
                     status = cleanStatus,
@@ -336,7 +338,7 @@ namespace OpsRescue.Services
 
             try
             {
-                await _hubContext.Clients.All.SendAsync("IncidentNoteAdded", new
+                await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("IncidentNoteAdded", new
                 {
                     incidentId = normalizedId,
                     entry = dto

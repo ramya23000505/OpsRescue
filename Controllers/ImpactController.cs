@@ -6,6 +6,7 @@ namespace OpsRescue.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize(Roles = "Admin,Operations Manager,Operations User")]
     public class ImpactController : ControllerBase
     {
         private readonly IImpactAnalysisService _impactService;
@@ -21,7 +22,7 @@ namespace OpsRescue.Controllers
         /// </summary>
         /// <param name="incidentId">The incident ID (e.g. INC-1001, INC-1004)</param>
         [HttpGet("{incidentId}")]
-        [Authorize]
+        [Authorize(Roles = "Admin,Operations Manager,Operations User")]
         public async Task<IActionResult> GetImpactAnalysis(string incidentId)
         {
             if (string.IsNullOrWhiteSpace(incidentId))
@@ -41,7 +42,7 @@ namespace OpsRescue.Controllers
         /// Driven by the same underlying MySQL records as the detail endpoint.
         /// </summary>
         [HttpGet("summary")]
-        [Authorize]
+        [Authorize(Roles = "Admin,Operations Manager,Operations User")]
         public async Task<IActionResult> GetActiveDisruptionsSummary()
         {
             var summaries = await _impactService.GetActiveDisruptionsImpactSummaryAsync();

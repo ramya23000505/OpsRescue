@@ -1,10 +1,12 @@
-﻿using System.Security.Claims;
-using System.Text;
+using System.ComponentModel.DataAnnotations;
+using System.Data;
 using OpsRescue.Data;
 using OpsRescue.DTOs;
 using OpsRescue.Interface;
 using OpsRescue.Models;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 namespace OpsRescue.Services
@@ -15,8 +17,17 @@ namespace OpsRescue.Services
         private readonly AppDbContext _context;
         private readonly IPasswordHasher<User> _passwordHasher;
         private readonly IJwtService _jwtService;
+        private readonly ILogger<AuthService> _logger;
+        private readonly User _dummyUser = new();
+        private static readonly Lazy<string> DummyPasswordHash = new(() =>
+            new PasswordHasher<User>().HashPassword(new User(), Guid.NewGuid().ToString("N")));
 
-        private static readonly HashSet<string> AllowedRoles = new(StringComparer.Ordinal)
+        private static readonly HashSet<string> PublicRegistrationRoles = new(StringComparer.Ordinal)
+        {
+            "Delivery Partner"
+        };
+
+        private static readonly HashSet<string> KnownRoles = new(StringComparer.Ordinal)
         {
             "Admin",
             "Operations Manager",
@@ -28,30 +39,126 @@ namespace OpsRescue.Services
             IUserinterface userRepository,
             AppDbContext context,
             IPasswordHasher<User> passwordHasher,
-            IJwtService jwtService)
+            IJwtService jwtService,
+            ILogger<AuthService> logger)
         {
             _userRepository = userRepository;
             _context = context;
             _passwordHasher = passwordHasher;
             _jwtService = jwtService;
+            _logger = logger;
         }
 
         public async Task<AuthResponseDto> RegisterAsync(RegisterDto dto)
         {
-            if (!AllowedRoles.Contains(dto.Role))
+            if (string.Equals(dto.Role, "Admin", StringComparison.Ordinal))
+            {
+                _logger.LogWarning("Rejected attempt to create an Admin through public registration.");
+                throw new ArgumentException("Admin accounts cannot be created through public registration.");
+            }
+
+            if (!PublicRegistrationRoles.Contains(dto.Role))
+                throw new ArgumentException("This role cannot be created through public registration. Contact an administrator.");
+
+            var user = await CreateUserAsync(dto, allowAdmin: false, requireFirstAdmin: false);
+            return BuildAuthResponse(user);
+        }
+
+        public async Task<int> CreateAdminAsync(RegisterDto dto, int actorUserId)
+        {
+            if (!string.Equals(dto.Role, "Admin", StringComparison.Ordinal))
+                throw new ArgumentException("Role must be Admin when creating an administrator account.");
+
+            ValidateAdminPassword(dto.Password);
+            var user = await CreateUserAsync(dto, allowAdmin: true, requireFirstAdmin: false);
+            _logger.LogWarning(
+                "Admin account created through the authorized Admin API. ActorUserId={ActorUserId}, NewUserId={NewUserId}.",
+                actorUserId,
+                user.Id);
+            return user.Id;
+        }
+
+        public async Task<int> CreateUserForAdminAsync(RegisterDto dto, int actorUserId)
+        {
+            if (!KnownRoles.Contains(dto.Role) || string.Equals(dto.Role, "Admin", StringComparison.Ordinal))
+                throw new ArgumentException("Choose an operational or Delivery Partner role for this account.");
+
+            var user = await CreateUserAsync(dto, allowAdmin: false, requireFirstAdmin: false);
+            _logger.LogInformation(
+                "User account provisioned by an Admin. ActorUserId={ActorUserId}, NewUserId={NewUserId}, Role={Role}.",
+                actorUserId,
+                user.Id,
+                user.Role);
+            return user.Id;
+        }
+
+        public async Task<int> ProvisionInitialAdminAsync(RegisterDto dto)
+        {
+            if (!string.Equals(dto.Role, "Admin", StringComparison.Ordinal))
+                throw new ArgumentException("Role must be Admin for initial provisioning.");
+
+            ValidateAdminPassword(dto.Password);
+            var user = await CreateUserAsync(dto, allowAdmin: true, requireFirstAdmin: true);
+            _logger.LogWarning(
+                "Initial Admin account provisioned by the local one-time bootstrap command. UserId={UserId}.",
+                user.Id);
+            return user.Id;
+        }
+
+        public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
+        {
+            var user = await _userRepository.GetByEmailOrUsernameWithProfileAsync(dto.EmailOrUsername);
+            if (user == null)
+            {
+                _passwordHasher.VerifyHashedPassword(_dummyUser, DummyPasswordHash.Value, dto.Password);
+                _logger.LogWarning("Authentication failed: invalid credentials.");
+                throw new UnauthorizedAccessException("Invalid credentials.");
+            }
+
+            var verifyResult = _passwordHasher.VerifyHashedPassword(user, user.Password, dto.Password);
+            if (verifyResult == PasswordVerificationResult.Failed || !KnownRoles.Contains(user.Role))
+            {
+                _logger.LogWarning("Authentication failed: invalid credentials.");
+                throw new UnauthorizedAccessException("Invalid credentials.");
+            }
+
+            return BuildAuthResponse(user);
+        }
+
+        public async Task<AuthResponseDto?> GetUserWithProfileAsync(int userId)
+        {
+            var user = await _userRepository.GetByIdWithProfileAsync(userId);
+            return user == null ? null : BuildAuthResponse(user, includeToken: false);
+        }
+
+        private async Task<User> CreateUserAsync(RegisterDto dto, bool allowAdmin, bool requireFirstAdmin)
+        {
+            ValidateDto(dto);
+
+            if (!KnownRoles.Contains(dto.Role) || (dto.Role == "Admin" && !allowAdmin))
                 throw new ArgumentException("Invalid role specified.");
 
-            if (await _userRepository.usernameexistsAsync(dto.Username))
-                throw new InvalidOperationException("Username already exists.");
-
-            if (await _userRepository.emailexitsAsync(dto.Email))
-                throw new InvalidOperationException("Email already exists.");
+            if (dto.Role == "Admin")
+                ValidateAdminPassword(dto.Password);
 
             await ValidateRoleSpecificFieldsAsync(dto);
 
-            using var transaction = await _context.Database.BeginTransactionAsync();
+            var isolationLevel = requireFirstAdmin ? IsolationLevel.Serializable : IsolationLevel.ReadCommitted;
+            await using var transaction = await _context.Database.BeginTransactionAsync(isolationLevel);
             try
             {
+                if (requireFirstAdmin && await _context.Users.AnyAsync(user => user.Role == "Admin"))
+                {
+                    throw new InvalidOperationException(
+                        "An Admin account already exists. Initial Admin provisioning is one-time only.");
+                }
+
+                if (await _userRepository.usernameexistsAsync(dto.Username))
+                    throw new InvalidOperationException("Username already exists.");
+
+                if (await _userRepository.emailexitsAsync(dto.Email))
+                    throw new InvalidOperationException("Email already exists.");
+
                 var user = new User
                 {
                     FirstName = dto.FirstName,
@@ -96,15 +203,11 @@ namespace OpsRescue.Services
                             OperatingLocation = dto.OperatingLocation!
                         };
                         break;
-
-                    case "Admin":
-                        break;
                 }
 
                 await _userRepository.AddAsync(user);
                 await transaction.CommitAsync();
-
-                return BuildAuthResponse(user);
+                return user;
             }
             catch
             {
@@ -113,26 +216,32 @@ namespace OpsRescue.Services
             }
         }
 
-        public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
+        private static void ValidateDto(RegisterDto dto)
         {
-            var user = await _userRepository.GetByEmailOrUsernameWithProfileAsync(dto.EmailOrUsername);
-            if (user == null)
-                throw new UnauthorizedAccessException("Invalid credentials.");
+            var validationResults = new List<ValidationResult>();
+            var isValid = Validator.TryValidateObject(
+                dto,
+                new ValidationContext(dto),
+                validationResults,
+                validateAllProperties: true);
 
-            var verifyResult = _passwordHasher.VerifyHashedPassword(user, user.Password, dto.Password);
-            if (verifyResult == PasswordVerificationResult.Failed)
-                throw new UnauthorizedAccessException("Invalid credentials.");
-
-            if (!AllowedRoles.Contains(user.Role))
-                throw new UnauthorizedAccessException("User role is not authorized for system access.");
-
-            return BuildAuthResponse(user);
+            if (!isValid)
+            {
+                var message = string.Join(" ", validationResults
+                    .Select(result => result.ErrorMessage)
+                    .Where(error => !string.IsNullOrWhiteSpace(error)));
+                throw new ArgumentException(string.IsNullOrWhiteSpace(message)
+                    ? "Registration details are invalid."
+                    : message);
+            }
         }
 
-        public async Task<AuthResponseDto?> GetUserWithProfileAsync(int userId)
+        private static void ValidateAdminPassword(string password)
         {
-            var user = await _userRepository.GetByIdWithProfileAsync(userId);
-            return user == null ? null : BuildAuthResponse(user, includeToken: false);
+            if (string.IsNullOrWhiteSpace(password) || password.Length < 15)
+            {
+                throw new ArgumentException("Admin passwords must be at least 15 characters long.");
+            }
         }
 
         private async Task ValidateRoleSpecificFieldsAsync(RegisterDto dto)
@@ -206,4 +315,4 @@ namespace OpsRescue.Services
             };
         }
     }
-}   
+}

@@ -1,8 +1,9 @@
-﻿using System.Security.Claims;
-using OpsRescue.DTOs;
-using OpsRescue.Interface;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using OpsRescue.DTOs;
+using OpsRescue.Interface;
 
 namespace OpsRescue.Controllers
 {
@@ -17,8 +18,25 @@ namespace OpsRescue.Controllers
             _authService = authService;
         }
 
+        [AllowAnonymous]
         [HttpGet("roles/fields")]
         public IActionResult GetRoleRegistrationFields()
+        {
+            var roleFields = new
+            {
+                commonFields = new[] { "firstName", "lastName", "username", "email", "phoneNumber", "password" },
+                roles = new Dictionary<string, string[]>
+                {
+                    ["Delivery Partner"] = new[] { "partnerId", "companyName", "vehicleNumber", "operatingLocation" }
+                }
+            };
+
+            return Ok(roleFields);
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpGet("roles/admin-fields")]
+        public IActionResult GetAdminAccountFields()
         {
             var roleFields = new
             {
@@ -35,6 +53,8 @@ namespace OpsRescue.Controllers
             return Ok(roleFields);
         }
 
+        [AllowAnonymous]
+        [EnableRateLimiting("registration")]
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterDto dto)
         {
@@ -53,6 +73,56 @@ namespace OpsRescue.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin")]
+        [EnableRateLimiting("admin-account-creation")]
+        [HttpPost("users")]
+        public async Task<IActionResult> CreateUser([FromBody] RegisterDto dto)
+        {
+            var actorClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(actorClaim, out var actorUserId))
+                return Unauthorized(new { message = "Invalid token claims." });
+
+            try
+            {
+                await _authService.CreateUserForAdminAsync(dto, actorUserId);
+                return StatusCode(StatusCodes.Status201Created, new { message = "User account created." });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
+        }
+
+        [Authorize(Roles = "Admin")]
+        [EnableRateLimiting("admin-account-creation")]
+        [HttpPost("admin")]
+        public async Task<IActionResult> CreateAdmin([FromBody] RegisterDto dto)
+        {
+            var actorClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(actorClaim, out var actorUserId))
+                return Unauthorized(new { message = "Invalid token claims." });
+
+            try
+            {
+                await _authService.CreateAdminAsync(dto, actorUserId);
+                return StatusCode(StatusCodes.Status201Created, new { message = "Admin account created." });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
+        }
+
+        [AllowAnonymous]
+        [EnableRateLimiting("login")]
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginDto dto)
         {
@@ -61,9 +131,9 @@ namespace OpsRescue.Controllers
                 var result = await _authService.LoginAsync(dto);
                 return Ok(result);
             }
-            catch (UnauthorizedAccessException ex)
+            catch (UnauthorizedAccessException)
             {
-                return Unauthorized(new { message = ex.Message });
+                return Unauthorized(new { message = "Invalid credentials." });
             }
         }
 

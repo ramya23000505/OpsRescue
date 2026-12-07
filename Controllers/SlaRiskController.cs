@@ -6,6 +6,7 @@ namespace OpsRescue.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize(Roles = "Admin,Operations Manager,Operations User")]
     public class SlaRiskController : ControllerBase
     {
         private readonly ISlaRiskService _slaRiskService;
@@ -21,7 +22,7 @@ namespace OpsRescue.Controllers
         /// </summary>
         /// <param name="incidentId">The incident ID (e.g. INC-1001, INC-1004)</param>
         [HttpGet("{incidentId}")]
-        [Authorize]
+        [Authorize(Roles = "Admin,Operations Manager,Operations User")]
         public async Task<IActionResult> GetSlaRiskAnalysis(string incidentId)
         {
             if (string.IsNullOrWhiteSpace(incidentId))

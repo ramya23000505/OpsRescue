@@ -8,7 +8,7 @@ namespace OpsRescue.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize]
+    [Authorize(Roles = "Admin,Operations Manager,Operations User")]
     public class ExecutionController : ControllerBase
     {
         private readonly IExecutionService _executionService;
@@ -69,12 +69,19 @@ namespace OpsRescue.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetExecutionStatus(string incidentId)
         {
-            var status = await _executionService.GetExecutionStatusAsync(incidentId);
-            if (status == null)
+            try
             {
-                return NotFound(new { message = $"No active execution found for incident '{incidentId}'." });
+                var status = await _executionService.GetExecutionStatusAsync(incidentId);
+                if (status == null)
+                {
+                    return NotFound(new { message = $"No recovery execution exists for incident '{incidentId}'." });
+                }
+                return Ok(status);
             }
-            return Ok(status);
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
     }
 }
