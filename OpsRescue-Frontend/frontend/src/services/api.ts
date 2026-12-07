@@ -1,0 +1,392 @@
+import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
+import type { EventRecord, Incident, IncidentStatus, TimelineEntry } from '../types';
+import {
+    DEFAULT_ROLE_FIELDS,
+    ROLE_DASHBOARD_ENDPOINTS,
+    type AuthResponse,
+    type LoginPayload,
+    type RegisterPayload,
+    type RoleFieldsResponse,
+    type UserRole,
+} from '../types/auth';
+
+export const TOKEN_STORAGE_KEY = 'opsrescue_token';
+export const API_STATUS_EVENT = 'opsrescue:api-status';
+export const SESSION_EXPIRED_EVENT = 'opsrescue:session-expired';
+export const ACCESS_DENIED_EVENT = 'opsrescue:access-denied';
+export const SIGNALR_REFRESH_EVENT = 'opsrescue:signalr-refresh';
+export type ApiConnectionStatus = 'idle' | 'checking' | 'connected' | 'offline';
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://localhost:7269/api').replace(/\/$/, '');
+
+function hubUrl(path: string): string {
+    const apiRoot = API_BASE_URL.endsWith('/api')
+        ? API_BASE_URL.slice(0, -'/api'.length)
+        : API_BASE_URL;
+    return `${apiRoot}${path}` || path;
+}
+
+export interface ApiResult<T> {
+    data: T;
+    source: 'api' | 'demo';
+    errorMessage?: string;
+}
+
+export class ApiError extends Error {
+    constructor(public readonly status: number, message: string) {
+        super(message);
+        this.name = 'ApiError';
+    }
+}
+
+function notifyApiStatus(status: ApiConnectionStatus): void {
+    window.dispatchEvent(new CustomEvent<ApiConnectionStatus>(API_STATUS_EVENT, { detail: status }));
+}
+
+function readErrorMessage(body: unknown, status: number): string {
+    if (body && typeof body === 'object') {
+        const value = body as Record<string, unknown>;
+        const directMessage = value.message ?? value.title ?? value.detail ?? value.error ?? value.Message;
+        if (typeof directMessage === 'string' && directMessage.trim()) return directMessage;
+        if (value.errors && typeof value.errors === 'object') {
+            const messages = Object.values(value.errors as Record<string, unknown>).flatMap((entry) => Array.isArray(entry) ? entry : [entry]);
+            const firstMessage = messages.find((entry): entry is string => typeof entry === 'string');
+            if (firstMessage) return firstMessage;
+        }
+    }
+    if (status === 502 || status === 503 || status === 504 || (status === 500 && !body)) {
+        return 'Backend API offline or unreachable. Ensure the OpsRescue backend is running on https://localhost:7269.';
+    }
+    return `Request failed (${status}).`;
+}
+
+async function requestJson<T>(path: string, init: RequestInit = {}, authenticated = true): Promise<T> {
+    const headers = new Headers(init.headers);
+    headers.set('Accept', 'application/json');
+    if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+
+    if (authenticated) {
+        const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+        if (token) headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    let response: Response;
+    try {
+        response = await fetch(`${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`, {
+            ...init,
+            headers,
+        });
+    } catch {
+        notifyApiStatus('offline');
+        throw new ApiError(0, 'Backend API offline. Check that the OpsRescue backend is running on https://localhost:7269.');
+    }
+
+    const responseText = await response.text();
+    let body: unknown;
+    if (responseText) {
+        try {
+            body = JSON.parse(responseText) as unknown;
+        } catch {
+            body = responseText;
+        }
+    }
+
+    const isProxyOffline = response.status === 502 || response.status === 503 || response.status === 504
+        || (response.status === 500 && (typeof body !== 'object' || body === null));
+
+    if (isProxyOffline) {
+        notifyApiStatus('offline');
+        throw new ApiError(response.status, 'Backend API offline or unreachable (proxy returned ' + response.status + '). Start the OpsRescue backend on https://localhost:7269.');
+    }
+
+    notifyApiStatus('connected');
+
+    if (response.status === 401) {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+        const message = readErrorMessage(body, response.status);
+        throw new ApiError(401, message === `Request failed (${response.status}).` ? 'Your session has expired. Sign in again.' : message);
+    }
+    if (response.status === 403) {
+        const message = readErrorMessage(body, response.status);
+        const accessMessage = message === `Request failed (${response.status}).` ? 'Access Denied: your account is not authorized for this resource.' : `Access Denied: ${message}`;
+        window.dispatchEvent(new CustomEvent<string>(ACCESS_DENIED_EVENT, { detail: accessMessage }));
+        throw new ApiError(403, accessMessage);
+    }
+    if (!response.ok) throw new ApiError(response.status, readErrorMessage(body, response.status));
+    return body as T;
+}
+
+async function requestWithFallback<T>(path: string, fallback: T): Promise<ApiResult<T>> {
+    try {
+        return { data: await requestJson<T>(path), source: 'api' };
+    } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) throw error;
+        return {
+            data: fallback,
+            source: 'demo',
+            errorMessage: error instanceof Error ? error.message : 'Unable to reach OpsRescue API.',
+        };
+    }
+}
+
+export const apiLogin = (payload: LoginPayload) =>
+    requestJson<AuthResponse>('/Auth/login', { method: 'POST', body: JSON.stringify(payload) }, false);
+
+export const apiRegister = (payload: RegisterPayload) =>
+    requestJson<AuthResponse>('/Auth/register', { method: 'POST', body: JSON.stringify(payload) }, false);
+
+export const apiGetRoleFields = async (): Promise<RoleFieldsResponse> => {
+    try {
+        const response = await requestJson<RoleFieldsResponse>('/Auth/roles/fields', {}, false);
+        const knownRoles = Object.fromEntries(
+            Object.entries(DEFAULT_ROLE_FIELDS.roles).map(([role, fallbackFields]) => {
+                const responseFields = response.roles?.[role as UserRole];
+                return [role, Array.isArray(responseFields) ? responseFields : fallbackFields];
+            }),
+        ) as RoleFieldsResponse['roles'];
+        return {
+            commonFields: DEFAULT_ROLE_FIELDS.commonFields,
+            roles: knownRoles,
+        };
+    } catch {
+        return DEFAULT_ROLE_FIELDS;
+    }
+};
+
+export const apiGetMe = () => requestJson<AuthResponse>('/Auth/me');
+export const apiGetRoleDashboard = (role: UserRole) => requestJson<unknown>(ROLE_DASHBOARD_ENDPOINTS[role]);
+
+export function normalizeIncident(raw: any, fallbackList: Incident[] = []): Incident {
+    const id = raw.id ?? raw.incidentId ?? '';
+    const fallback = fallbackList.find((item) => item.id === id);
+
+    return {
+        id: id || fallback?.id || 'INC-1001',
+        title: raw.title ?? raw.incidentType ?? fallback?.title ?? 'Operational Disruption',
+        shipmentId: raw.shipmentId ?? fallback?.shipmentId ?? (id ? `SHP-${id.replace(/\D/g, '') || '1042'}` : 'SHP-1042'),
+        route: raw.route ?? fallback?.route ?? 'National Highway Corridor',
+        severity: (raw.severity ?? fallback?.severity ?? 'P2 HIGH') as Incident['severity'],
+        status: (raw.status ?? fallback?.status ?? 'Active Triage') as IncidentStatus,
+        eventId: raw.eventId ?? fallback?.eventId ?? 'EVT-9401',
+        type: raw.type ?? raw.incidentType ?? fallback?.type ?? 'Incident',
+        carrier: raw.carrier ?? fallback?.carrier ?? 'TransExpress Fleet',
+        driver: raw.driver ?? fallback?.driver ?? 'Assigned Driver',
+        vehicle: raw.vehicle ?? fallback?.vehicle ?? 'KA-01-HH-9912',
+        cargo: raw.cargo ?? fallback?.cargo ?? 'General cargo',
+        cargoValue: raw.cargoValueFormatted ?? raw.cargoValue ?? fallback?.cargoValue ?? '₹ 48.5 Lakhs',
+        contractualRisk: raw.liquidatedPenaltyFormatted ?? raw.contractualRisk ?? fallback?.contractualRisk ?? '₹ 1.35 Cr',
+        targetSla: raw.targetSla ?? fallback?.targetSla ?? '12:00 PM IST',
+        slaBuffer: raw.remainingSlaBufferFormatted ?? raw.slaBuffer ?? fallback?.slaBuffer ?? '38 mins',
+        createdAt: typeof raw.createdAt === 'string'
+            ? (raw.createdAt.includes('T') ? raw.createdAt.split('T')[1].slice(0, 5) : raw.createdAt)
+            : (fallback?.createdAt ?? '10:00 AM'),
+        updatedAt: raw.updatedAt,
+        rootCause: raw.rootCause ?? fallback?.rootCause ?? 'Initial investigation under review.',
+    };
+}
+
+export interface ControlTowerDashboardResponse {
+    kpis: {
+        totalActiveDisruptions: number;
+        criticalP1Count: number;
+        highP2Count: number;
+        imminentSlaBreachesCount: number;
+        totalRevenueAtRisk: number;
+        totalRevenueAtRiskFormatted: string;
+        pendingApprovalsCount: number;
+        activeRecoveriesCount: number;
+        averageTrustScorePct: number;
+    };
+    liveDisruptions: Array<{
+        incidentId: string;
+        incidentType: string;
+        severity: string;
+        status: string;
+        remainingSlaBufferMinutes: number;
+        remainingSlaBufferFormatted: string;
+        liquidatedPenaltyFormatted: string;
+        totalBlastRadius: number;
+        affectedConsignees: number;
+        assignedCarrier: string;
+        createdAt: string;
+    }>;
+    fleetReadiness: Array<{
+        partnerName: string;
+        vehicleId: string;
+        location: string;
+        status: string;
+        specialization: string;
+        etaToCorridor: string;
+    }>;
+    slaDistribution: {
+        criticalBreachRisk: number;
+        elevatedRisk: number;
+        managedRisk: number;
+    };
+    systemStatus: {
+        operationalMode: string;
+        signalRHubStatus: string;
+        activeCausalEngine: string;
+        lastSyncedAt: string;
+    };
+}
+
+export interface IncidentDetailApiResponse {
+    incidentId: string;
+    timeline?: Array<{
+        id: number;
+        eventTimeFormatted: string;
+        stage: string;
+        title: string;
+        description: string;
+        severityBadge: string;
+        source: string;
+    }>;
+}
+
+export function mapTimelineEntries(detail: IncidentDetailApiResponse): TimelineEntry[] {
+    if (!Array.isArray(detail.timeline)) return [];
+    return detail.timeline.map((item) => {
+        const badge = (item.severityBadge ?? '').toUpperCase();
+        const tone: TimelineEntry['tone'] = badge.includes('CRITICAL')
+            ? 'critical'
+            : badge.includes('HIGH') || badge.includes('WARNING')
+                ? 'warning'
+                : badge.includes('OPTIMAL') || badge.includes('DISPATCHED') || badge.includes('RESOLVED')
+                    ? 'success'
+                    : 'default';
+        return {
+            id: String(item.id),
+            time: item.eventTimeFormatted,
+            title: item.title,
+            detail: item.description,
+            tone,
+        };
+    });
+}
+
+export const apiGetEvents = (fallback: EventRecord[]) => requestWithFallback<EventRecord[]>('/events', fallback);
+export const apiCreateEvent = (payload: {
+    title: string;
+    shipmentId: string;
+    route: string;
+    cargo: string;
+    quantity: string;
+    severity: string;
+}) => requestJson<EventRecord>('/events', { method: 'POST', body: JSON.stringify(payload) });
+export const apiTriageEvent = (eventId: string) =>
+    requestJson<EventRecord>(`/events/${encodeURIComponent(eventId)}/triage`, { method: 'PATCH' });
+export const apiEscalateEvent = (eventId: string) =>
+    requestJson<{ eventRecord: EventRecord; incident: unknown }>(`/events/${encodeURIComponent(eventId)}/escalate`, { method: 'POST' });
+
+export const apiGetIncidents = async (fallback: Incident[]): Promise<ApiResult<Incident[]>> => {
+    const result = await requestWithFallback<any[]>('/incidents', fallback);
+    if (Array.isArray(result.data)) {
+        const normalized = result.data.map((item) => normalizeIncident(item, fallback));
+        return { data: normalized, source: result.source, errorMessage: result.errorMessage };
+    }
+    return { data: fallback, source: 'demo', errorMessage: result.errorMessage };
+};
+
+export const apiGetIncidentDetail = (incidentId: string) =>
+    requestJson<IncidentDetailApiResponse>(`/incidents/${encodeURIComponent(incidentId)}`);
+
+export const apiCreateIncident = async (payload: {
+    title: string;
+    shipmentId: string;
+    route: string;
+    severity: string;
+}) => {
+    const created = await requestJson<any>('/incidents', { method: 'POST', body: JSON.stringify(payload) });
+    return normalizeIncident(created);
+};
+
+export const apiUpdateIncidentStatus = (incidentId: string, status: string) =>
+    requestJson<any>(`/incidents/${encodeURIComponent(incidentId)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+    });
+
+export const apiAddIncidentNote = (incidentId: string, note: string) =>
+    requestJson<{
+        id: number;
+        eventTimeFormatted: string;
+        title: string;
+        description: string;
+        severityBadge: string;
+    }>(`/incidents/${encodeURIComponent(incidentId)}/notes`, {
+        method: 'POST',
+        body: JSON.stringify({ note }),
+    });
+
+export const apiGetControlTowerSummary = (fallback: ControlTowerDashboardResponse | null = null) =>
+    requestWithFallback<ControlTowerDashboardResponse | null>('/controltower/dashboard', fallback);
+
+export const apiGetImpactAnalysis = (incidentId: string) =>
+    requestJson<any>(`/impact/${encodeURIComponent(incidentId)}`);
+export const apiGetSlaRisk = (incidentId: string) =>
+    requestJson<any>(`/slarisk/${encodeURIComponent(incidentId)}`);
+export const apiGetSimulation = (incidentId: string) =>
+    requestJson<any>(`/simulation/${encodeURIComponent(incidentId)}`);
+export const apiEvaluatePolicy = (incidentId: string, strategyId: string) =>
+    requestJson<any>(`/policy/evaluate/${encodeURIComponent(incidentId)}/${encodeURIComponent(strategyId)}`);
+export const apiGetPolicyMatrix = () =>
+    requestJson<any[]>('/policy/matrix');
+export const apiGetExecutionStatus = async (incidentId: string): Promise<any | null> => {
+    try {
+        return await requestJson<any>(`/execution/${encodeURIComponent(incidentId)}`);
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+    }
+};
+export const apiDispatchExecution = (payload: {
+    incidentId: string;
+    strategyId: string;
+    assignedPartner?: string;
+    vehicleId?: string;
+    actionNotes?: string;
+}) => requestJson<any>('/execution/dispatch', { method: 'POST', body: JSON.stringify(payload) });
+export const apiGetTrustScore = (incidentId: string) =>
+    requestJson<any>(`/trustscore/${encodeURIComponent(incidentId)}`);
+export const apiGetTrustScoreSummary = () =>
+    requestJson<any>('/trustscore/summary');
+
+export function connectControlTowerHub(): () => void {
+    let connection: HubConnection | undefined;
+    let disposed = false;
+    if (!localStorage.getItem(TOKEN_STORAGE_KEY)) return () => undefined;
+
+    const notifyRefresh = (eventName: string, payload: unknown) => {
+        if (!disposed) {
+            window.dispatchEvent(new CustomEvent(SIGNALR_REFRESH_EVENT, { detail: { eventName, payload } }));
+        }
+    };
+
+    try {
+        connection = new HubConnectionBuilder()
+            .withUrl(hubUrl('/hubs/controltower'), { accessTokenFactory: () => localStorage.getItem(TOKEN_STORAGE_KEY) ?? '' })
+            .withAutomaticReconnect()
+            .configureLogging(LogLevel.None)
+            .build();
+
+        const markConnected = () => { if (!disposed) notifyApiStatus('connected'); };
+        connection.onreconnected(markConnected);
+        connection.on('NewDisruptionDetected', (payload) => notifyRefresh('NewDisruptionDetected', payload));
+        connection.on('EventCreated', (payload) => notifyRefresh('EventCreated', payload));
+        connection.on('IncidentCreated', (payload) => notifyRefresh('IncidentCreated', payload));
+        connection.on('IncidentStatusChanged', (payload) => notifyRefresh('IncidentStatusChanged', payload));
+        connection.on('IncidentNoteAdded', (payload) => notifyRefresh('IncidentNoteAdded', payload));
+        connection.on('ExecutionDispatched', (payload) => notifyRefresh('ExecutionDispatched', payload));
+
+        void connection.start().then(markConnected).catch(() => undefined);
+    } catch {
+        // Realtime is optional; authenticated REST endpoints remain available without the hub.
+    }
+
+    return () => {
+        disposed = true;
+        if (connection) void connection.stop().catch(() => undefined);
+    };
+}
