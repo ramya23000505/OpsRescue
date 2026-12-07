@@ -96,7 +96,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             {
                 var accessToken = context.Request.Query["access_token"].FirstOrDefault();
                 if (!string.IsNullOrWhiteSpace(accessToken) &&
-                    context.HttpContext.Request.Path.StartsWithSegments(OpsRescue.Hubs.IncidentHub.HubPath))
+                    (context.HttpContext.Request.Path.StartsWithSegments(OpsRescue.Hubs.IncidentHub.HubPath) ||
+                     context.HttpContext.Request.Path.StartsWithSegments(OpsRescue.Hubs.IncidentHub.ControlTowerHubPath)))
                 {
                     context.Token = accessToken;
                 }
@@ -391,6 +392,7 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/health", CheckDatabaseHealthAsync).AllowAnonymous();
 app.MapHub<OpsRescue.Hubs.IncidentHub>(OpsRescue.Hubs.IncidentHub.HubPath);
+app.MapHub<OpsRescue.Hubs.IncidentHub>(OpsRescue.Hubs.IncidentHub.ControlTowerHubPath);
 
 if (args.Contains("--provision-admin", StringComparer.Ordinal))
 {

@@ -29,5 +29,16 @@ namespace OpsRescue.Controllers
             var result = await _controlTowerService.GetDashboardOverviewAsync();
             return Ok(result);
         }
+
+        /// <summary>
+        /// Retrieves geospatial corridor telemetry, shipment coordinates, and active recovery units for the live map.
+        /// </summary>
+        [HttpGet("live-map")]
+        [ProducesResponseType(typeof(LiveDeliveryMapResponseDto), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetLiveMap()
+        {
+            var result = await _controlTowerService.GetLiveMapAsync();
+            return Ok(result);
+        }
     }
 }
