@@ -290,6 +290,17 @@ foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownPr
     }
     forwardedHeadersOptions.KnownProxies.Add(address);
 }
+foreach (var network in builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? Array.Empty<string>())
+{
+    var parts = network.Split('/', 2, StringSplitOptions.TrimEntries);
+    if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var networkAddress) ||
+        !int.TryParse(parts[1], out var prefixLength) ||
+        prefixLength < 0 || prefixLength > (networkAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128))
+	    {
+	        throw new InvalidOperationException($"ForwardedHeaders:KnownNetworks contains invalid CIDR '{network}'.");
+	    }
+	    forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(networkAddress, prefixLength));
+}
 
 app.UseForwardedHeaders(forwardedHeadersOptions);
 app.UseResponseCompression();
@@ -389,7 +400,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
     app.Use(async (context, next) =>
     {
-        if (!context.Request.IsHttps)
+        if (!context.Request.Path.StartsWithSegments("/health") && !context.Request.IsHttps)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             await context.Response.WriteAsJsonAsync(new { message = "HTTPS is required." });
@@ -400,7 +411,6 @@ if (!app.Environment.IsDevelopment())
     });
 }
 
-app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("AllowFrontend");
 app.UseAuthentication();

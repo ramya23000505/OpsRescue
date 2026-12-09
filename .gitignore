@@ -5,6 +5,8 @@
 
 # dotenv files
 .env
+.env.*
+!.env.example
 
 # User-specific files
 *.rsuser
@@ -482,9 +484,21 @@ $RECYCLE.BIN/
 *.swp
 
 appsettings.Development.json
+appsettings.Production.json
+appsettings.Local.json
+appsettings.*.local.json
+
+# Local credentials and certificates
+credentials.json
+secrets.json
+*.secret
+*.key
+*.pem
+*.p12
 
 .manus/
 
 .shannon/
 
 .nuget-cache/
+.nuget-local/

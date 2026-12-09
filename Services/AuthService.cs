@@ -144,76 +144,81 @@ namespace OpsRescue.Services
             await ValidateRoleSpecificFieldsAsync(dto);
 
             var isolationLevel = requireFirstAdmin ? IsolationLevel.Serializable : IsolationLevel.ReadCommitted;
-            await using var transaction = await _context.Database.BeginTransactionAsync(isolationLevel);
-            try
+            var strategy = _context.Database.CreateExecutionStrategy();
+
+            return await strategy.ExecuteAsync(async () =>
             {
-                if (requireFirstAdmin && await _context.Users.AnyAsync(user => user.Role == "Admin"))
+                await using var transaction = await _context.Database.BeginTransactionAsync(isolationLevel);
+                try
                 {
-                    throw new InvalidOperationException(
-                        "An Admin account already exists. Initial Admin provisioning is one-time only.");
+                    if (requireFirstAdmin && await _context.Users.AnyAsync(user => user.Role == "Admin"))
+                    {
+                        throw new InvalidOperationException(
+                            "An Admin account already exists. Initial Admin provisioning is one-time only.");
+                    }
+
+                    if (await _userRepository.usernameexistsAsync(dto.Username))
+                        throw new InvalidOperationException("Username already exists.");
+
+                    if (await _userRepository.emailexitsAsync(dto.Email))
+                        throw new InvalidOperationException("Email already exists.");
+
+                    var user = new User
+                    {
+                        FirstName = dto.FirstName,
+                        LastName = dto.LastName,
+                        Username = dto.Username,
+                        Email = dto.Email,
+                        PhoneNumber = dto.PhoneNumber,
+                        Role = dto.Role,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    user.Password = _passwordHasher.HashPassword(user, dto.Password);
+
+                    switch (dto.Role)
+                    {
+                        case "Operations Manager":
+                            user.OperationsManagerProfile = new OperationsManagerProfile
+                            {
+                                EmployeeId = dto.EmployeeId!,
+                                Department = dto.Department!,
+                                BranchLocation = dto.BranchLocation!,
+                                Designation = dto.Designation!
+                            };
+                            break;
+
+                        case "Operations User":
+                            user.OperationsUserProfile = new OperationsUserProfile
+                            {
+                                EmployeeId = dto.EmployeeId!,
+                                Department = dto.Department!,
+                                BranchLocation = dto.BranchLocation!,
+                                Designation = dto.Designation!
+                            };
+                            break;
+
+                        case "Delivery Partner":
+                            user.DeliveryPartnerProfile = new DeliveryPartnerProfile
+                            {
+                                PartnerId = dto.PartnerId!,
+                                CompanyName = dto.CompanyName!,
+                                VehicleNumber = dto.VehicleNumber!,
+                                OperatingLocation = dto.OperatingLocation!
+                            };
+                            break;
+                    }
+
+                    await _userRepository.AddAsync(user);
+                    await transaction.CommitAsync();
+                    return user;
                 }
-
-                if (await _userRepository.usernameexistsAsync(dto.Username))
-                    throw new InvalidOperationException("Username already exists.");
-
-                if (await _userRepository.emailexitsAsync(dto.Email))
-                    throw new InvalidOperationException("Email already exists.");
-
-                var user = new User
+                catch
                 {
-                    FirstName = dto.FirstName,
-                    LastName = dto.LastName,
-                    Username = dto.Username,
-                    Email = dto.Email,
-                    PhoneNumber = dto.PhoneNumber,
-                    Role = dto.Role,
-                    CreatedAt = DateTime.UtcNow
-                };
-
-                user.Password = _passwordHasher.HashPassword(user, dto.Password);
-
-                switch (dto.Role)
-                {
-                    case "Operations Manager":
-                        user.OperationsManagerProfile = new OperationsManagerProfile
-                        {
-                            EmployeeId = dto.EmployeeId!,
-                            Department = dto.Department!,
-                            BranchLocation = dto.BranchLocation!,
-                            Designation = dto.Designation!
-                        };
-                        break;
-
-                    case "Operations User":
-                        user.OperationsUserProfile = new OperationsUserProfile
-                        {
-                            EmployeeId = dto.EmployeeId!,
-                            Department = dto.Department!,
-                            BranchLocation = dto.BranchLocation!,
-                            Designation = dto.Designation!
-                        };
-                        break;
-
-                    case "Delivery Partner":
-                        user.DeliveryPartnerProfile = new DeliveryPartnerProfile
-                        {
-                            PartnerId = dto.PartnerId!,
-                            CompanyName = dto.CompanyName!,
-                            VehicleNumber = dto.VehicleNumber!,
-                            OperatingLocation = dto.OperatingLocation!
-                        };
-                        break;
+                    await transaction.RollbackAsync();
+                    throw;
                 }
-
-                await _userRepository.AddAsync(user);
-                await transaction.CommitAsync();
-                return user;
-            }
-            catch
-            {
-                await transaction.RollbackAsync();
-                throw;
-            }
+            });
         }
 
         private static void ValidateDto(RegisterDto dto)

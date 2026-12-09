@@ -43,3 +43,20 @@ npm run build
 ```
 
 The optional RabbitMQ, Redis, and external LLM integrations degrade gracefully when their configuration is absent. LLM summaries are advisory only; operational policy and recovery decisions remain deterministic and rule-driven.
+
+## Production deployment with Docker Compose
+
+Copy the root environment template and replace every placeholder with a secret from the deployment secret manager:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Set `CORS_ALLOWED_ORIGINS` to the public HTTPS origin of the frontend. Keep `.env` outside version control. Start the stack with:
+
+```powershell
+docker compose up -d --build
+docker compose ps
+```
+
+The frontend is the public service. It proxies `/api` and `/hubs` to the backend. Put TLS termination in front of the frontend and preserve the original `X-Forwarded-Proto` header. The backend health endpoint is `GET /health`; it returns `200` only when MySQL is reachable. The MySQL migrations and seeds run only when the named `mysql_data` volume is initialized for the first time.
