@@ -74,10 +74,15 @@ flowchart LR
 ```
 .
 ├── Controllers/                  ASP.NET Core API controllers
+├── DTOs/                         Request and response data contracts
 ├── Data/                         EF Core DbContext and database access
+├── Interface/                    Service and repository abstractions
+├── Repository/                   Data access layer
 ├── Services/                     Authentication, policy, simulation, risk, and integration services
 ├── Hubs/                         SignalR hubs
+├── Middleware/                   Custom ASP.NET Core middleware
 ├── Models/                       Domain and persistence models
+├── Properties/                   Launch profiles
 ├── database/
 │   ├── migrations/               Ordered MySQL schema scripts
 │   └── seeds/                    Demo and test data scripts
@@ -85,7 +90,15 @@ flowchart LR
 ├── OpsRescue-Frontend/frontend/  React, TypeScript, and Vite application
 ├── docker/mysql/                 Custom MySQL image definition
 ├── docker/mysql-init/            MySQL first-initialization script
+├── Program.cs                    Application startup and configuration
+├── appsettings.json              Application configuration
+├── OpsRescue.csproj              Backend project file
+├── OpsRescue.slnx                Solution file
+├── nuget.config                  NuGet package source
+├── Login&Reg.http                Sample authentication requests
+├── DATABASE_SETUP_PROMPT.md      Teammate database setup checklist
 ├── Dockerfile                    Backend container image
+├── .dockerignore                 Docker build exclusions
 ├── docker-compose.yml            MySQL, RabbitMQ, Redis, backend, and frontend stack
 └── .env.example                  Production configuration template
 ```
