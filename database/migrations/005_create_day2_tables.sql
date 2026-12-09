@@ -1,6 +1,7 @@
 -- database/migrations/005_create_day2_tables.sql
--- Description: Creates tables for Incident Timelines, Module 6 Recovery Execution, Module 5 Manager Approval Logs, and Module 9 Trust Score
-USE authpractice;
+-- Description: Creates tables for Incident Timelines, Module 6 Recovery Execution,
+--              Module 5 Manager Approval Logs, and Module 9 Trust Score
+SET NAMES utf8mb4;
 
 -- 1. Incident Timeline Events (Module 7: Timeline & History Modal)
 CREATE TABLE IF NOT EXISTS `incident_timeline_events` (
@@ -15,7 +16,7 @@ CREATE TABLE IF NOT EXISTS `incident_timeline_events` (
     CONSTRAINT `fk_timeline_incident` FOREIGN KEY (`incident_id`)
         REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 2. Module 6: Governed Recovery Executions
 CREATE TABLE IF NOT EXISTS `recovery_executions` (
@@ -36,7 +37,7 @@ CREATE TABLE IF NOT EXISTS `recovery_executions` (
     CONSTRAINT `fk_execution_incident` FOREIGN KEY (`incident_id`)
         REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 3. Module 5: Manager Approval Logs (Audit Log)
 CREATE TABLE IF NOT EXISTS `manager_approval_logs` (
@@ -51,7 +52,7 @@ CREATE TABLE IF NOT EXISTS `manager_approval_logs` (
     CONSTRAINT `fk_approval_incident` FOREIGN KEY (`incident_id`)
         REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 4. Module 9: Accountability & Trust Score
 CREATE TABLE IF NOT EXISTS `accountability_trust_scores` (
@@ -67,4 +68,4 @@ CREATE TABLE IF NOT EXISTS `accountability_trust_scores` (
     CONSTRAINT `fk_trust_incident` FOREIGN KEY (`incident_id`)
         REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

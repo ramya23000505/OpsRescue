@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using OpsRescue.Data;
 using OpsRescue.DTOs;
 using OpsRescue.Hubs;
 using OpsRescue.Interface;
 using OpsRescue.Models;
+using OpsRescue.Services.Messaging;
 using System.Globalization;
 
 namespace OpsRescue.Services
@@ -13,11 +15,15 @@ namespace OpsRescue.Services
     {
         private readonly AppDbContext _context;
         private readonly IHubContext<IncidentHub> _hubContext;
+        private readonly IRabbitMqEventPublisher _eventPublisher;
+        private readonly IDistributedCache _cache;
 
-        public IncidentService(AppDbContext context, IHubContext<IncidentHub> hubContext)
+        public IncidentService(AppDbContext context, IHubContext<IncidentHub> hubContext, IRabbitMqEventPublisher eventPublisher, IDistributedCache cache)
         {
             _context = context;
             _hubContext = hubContext;
+            _eventPublisher = eventPublisher;
+            _cache = cache;
         }
 
         public async Task<List<IncidentListDto>> GetIncidentsListAsync(int take = 200)
@@ -218,6 +224,85 @@ namespace OpsRescue.Services
                 RemainingBufferBadge = $"{dto.RemainingSlaBufferMinutes} mins"
             };
 
+            var shipmentId = slaAssessment.ShipmentId;
+            var blastRadius = new ImpactBlastRadius
+            {
+                IncidentId = incidentId,
+                RootIncidents = 1,
+                Shipments = 1,
+                PurchaseOrders = dto.CargoValue > 0 ? 2 : 1,
+                Consignees = severity.Contains("P1", StringComparison.OrdinalIgnoreCase) ? 4 : 2
+            };
+
+            var exposure = new ImpactExposureDossier
+            {
+                IncidentId = incidentId,
+                EntityId = shipmentId,
+                EntityName = $"Shipment {shipmentId}",
+                Tier = "Tier 1 Enterprise",
+                RiskLevel = severity.Contains("P1", StringComparison.OrdinalIgnoreCase) ? "Critical" : "High",
+                Location = slaAssessment.Route,
+                PoReference = $"PO-{incidentId.Replace("INC-", string.Empty, StringComparison.OrdinalIgnoreCase)}",
+                ValueAtRisk = dto.CargoValue,
+                BufferRemainingMinutes = dto.RemainingSlaBufferMinutes,
+                SlaPenaltyRate = $"₹ {dto.LiquidatedPenalty:N0}",
+                ClinicalOrBusinessImpact = "Potential SLA breach and downstream customer impact.",
+                AssignedCarrier = "Pending carrier assignment",
+                CargoDetails = "Operational cargo details pending enrichment."
+            };
+
+            var graphNodes = new List<ImpactGraphNode>
+            {
+                new() { IncidentId = incidentId, NodeId = $"{incidentId}-ROOT", Label = incidentId, TierLevel = 0, NodeType = "Incident", Status = "Active", Subtitle = incident.IncidentType },
+                new() { IncidentId = incidentId, NodeId = $"{incidentId}-SHIPMENT", Label = shipmentId, TierLevel = 1, NodeType = "Shipment", Status = "At Risk", Subtitle = slaAssessment.Route },
+                new() { IncidentId = incidentId, NodeId = $"{incidentId}-CONSIGNEE", Label = "Affected Consignee", TierLevel = 2, NodeType = "Consignee", Status = "Monitoring", Subtitle = "SLA exposure" }
+            };
+
+            var graphEdges = new List<ImpactGraphEdge>
+            {
+                new() { IncidentId = incidentId, FromNode = $"{incidentId}-ROOT", ToNode = $"{incidentId}-SHIPMENT", Relationship = "AFFECTS", Label = "Operational disruption", Severity = severity },
+                new() { IncidentId = incidentId, FromNode = $"{incidentId}-SHIPMENT", ToNode = $"{incidentId}-CONSIGNEE", Relationship = "PROPAGATES_TO", Label = "Delivery risk", Severity = severity }
+            };
+
+            slaAssessment.ShipmentContext = new SlaShipmentContext
+            {
+                IncidentId = incidentId,
+                Consignee = "Enterprise Consignee",
+                MasterSla = $"{dto.RemainingSlaBufferMinutes}-minute protected window",
+                Criticality = severity.Contains("P1", StringComparison.OrdinalIgnoreCase) ? "Critical cargo" : "Business-critical cargo",
+                TemperatureStatus = "Within monitored range",
+                AssignedVehicle = "Pending assignment"
+            };
+            slaAssessment.TrendPoints = new List<SlaTrendPoint>
+            {
+                new() { IncidentId = incidentId, SortOrder = 1, TimeLabel = "Now", NormalTransitProbability = 72, BreachCurveProbability = slaAssessment.BreachProbability, IsCurrentPoint = true },
+                new() { IncidentId = incidentId, SortOrder = 2, TimeLabel = "+30 min", NormalTransitProbability = 48, BreachCurveProbability = Math.Min(99, slaAssessment.BreachProbability + 10), IsHardBreachThreshold = dto.RemainingSlaBufferMinutes <= 30 },
+                new() { IncidentId = incidentId, SortOrder = 3, TimeLabel = "+60 min", NormalTransitProbability = 22, BreachCurveProbability = Math.Min(99, slaAssessment.BreachProbability + 17) }
+            };
+            slaAssessment.ContributingFactors = new List<SlaContributingFactor>
+            {
+                new() { IncidentId = incidentId, SortOrder = 1, FactorName = "Remaining SLA buffer", SeverityBadge = severity, ContributionPercentage = 45, Description = "Available recovery time before hard breach." },
+                new() { IncidentId = incidentId, SortOrder = 2, FactorName = "Route disruption", SeverityBadge = "HIGH", ContributionPercentage = 35, Description = "Current route conditions increase delivery variance." },
+                new() { IncidentId = incidentId, SortOrder = 3, FactorName = "Cargo criticality", SeverityBadge = "MEDIUM", ContributionPercentage = 20, Description = "Cargo value and customer impact increase intervention priority." }
+            };
+
+            var simulation = new IncidentSimulation
+            {
+                IncidentId = incidentId,
+                ShipmentId = shipmentId,
+                RecommendedStrategyId = "STRAT-01",
+                RecommendationSummary = "Rule-based simulation recommends the fastest feasible recovery path within the SLA buffer.",
+                KeyTradeoffFinding = "Speed is prioritized over incremental recovery cost while preserving governance thresholds.",
+                WhyRecommended = "The recommended strategy maximizes SLA preservation probability.",
+                WhyRejectedAlternatives = "Slower alternatives carry higher breach risk; expensive alternatives require approval."
+            };
+            simulation.Strategies = new List<SimulationStrategy>
+            {
+                new() { IncidentId = incidentId, StrategyId = "STRAT-01", StrategyNumber = 1, Title = "Priority Recovery Dispatch", CategoryTag = "FASTEST", Description = "Dispatch the nearest qualified recovery partner.", IsRecommended = true, RecommendationBadge = "RULE RECOMMENDED", PredictedDeliveryTime = "Within SLA buffer", DeliveryMargin = "Protected", EstimatedOutlay = Math.Min(dto.LiquidatedPenalty, 50000m), OutlayBreakdown = "Partner dispatch", ExpectedSlaOutcome = "SLA preserved", SlaSuccessProbability = Math.Min(99m, slaAssessment.BreachProbability + 12), LiquidatedDamagesImpact = 0, IsDamagesAvoided = true, OperationalProtocol = "Dispatch approved partner and track rendezvous.", RequiredApprovalTier = "Tier 1" },
+                new() { IncidentId = incidentId, StrategyId = "STRAT-02", StrategyNumber = 2, Title = "Relief Cross-Dock Transfer", CategoryTag = "BALANCED", Description = "Move cargo through a nearby relief cross-dock.", IsRecommended = false, PredictedDeliveryTime = "+30 to 60 min", DeliveryMargin = "At risk", EstimatedOutlay = Math.Min(dto.LiquidatedPenalty, 75000m), OutlayBreakdown = "Cross-dock and linehaul", ExpectedSlaOutcome = "SLA risk reduced", SlaSuccessProbability = Math.Min(99m, slaAssessment.BreachProbability + 4), LiquidatedDamagesImpact = dto.LiquidatedPenalty / 2, IsDamagesAvoided = false, OperationalProtocol = "Obtain manager approval before transfer.", RequiredApprovalTier = "Tier 2" },
+                new() { IncidentId = incidentId, StrategyId = "STRAT-03", StrategyNumber = 3, Title = "Standard Carrier Recovery", CategoryTag = "LOWEST COST", Description = "Continue with the assigned carrier under enhanced monitoring.", IsRecommended = false, PredictedDeliveryTime = "+60 min or more", DeliveryMargin = "Narrow", EstimatedOutlay = 10000m, OutlayBreakdown = "Monitoring only", ExpectedSlaOutcome = "Potential breach", SlaSuccessProbability = Math.Max(5m, slaAssessment.BreachProbability - 20), LiquidatedDamagesImpact = dto.LiquidatedPenalty, IsDamagesAvoided = false, OperationalProtocol = "Monitor and escalate on threshold breach.", RequiredApprovalTier = "Tier 3" }
+            };
+
             var timeline = new IncidentTimelineEvent
             {
                 IncidentId = incidentId,
@@ -229,10 +314,28 @@ namespace OpsRescue.Services
                 Source = string.IsNullOrWhiteSpace(dto.EventId) ? "Manual Entry" : $"Event {dto.EventId}"
             };
 
+            incident.BlastRadius = blastRadius;
+            incident.ExposureDossiers.Add(exposure);
+            incident.GraphNodes.AddRange(graphNodes);
+            incident.GraphEdges.AddRange(graphEdges);
+            incident.Simulation = simulation;
+            incident.SlaRiskAssessment = slaAssessment;
+            incident.TimelineEvents.Add(timeline);
+
             _context.Incidents.Add(incident);
             _context.SlaRiskAssessments.Add(slaAssessment);
+            _context.ImpactBlastRadiuses.Add(blastRadius);
+            _context.ImpactExposureDossiers.Add(exposure);
+            _context.ImpactGraphNodes.AddRange(graphNodes);
+            _context.ImpactGraphEdges.AddRange(graphEdges);
+            _context.IncidentSimulations.Add(simulation);
+            _context.SimulationStrategies.AddRange(simulation.Strategies);
+            _context.SlaTrendPoints.AddRange(slaAssessment.TrendPoints);
+            _context.SlaContributingFactors.AddRange(slaAssessment.ContributingFactors);
+            _context.SlaShipmentContexts.Add(slaAssessment.ShipmentContext!);
             _context.IncidentTimelineEvents.Add(timeline);
             await _context.SaveChangesAsync();
+            await _cache.RemoveAsync("opsrescue:controltower:dashboard");
 
             incident.SlaRiskAssessment = slaAssessment;
             var result = MapToListDto(incident, dto.EventId);
@@ -240,6 +343,7 @@ namespace OpsRescue.Services
             try
             {
                 await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("IncidentCreated", result);
+                await _eventPublisher.PublishAsync("incident.escalated", result);
             }
             catch
             {
@@ -281,6 +385,7 @@ namespace OpsRescue.Services
 
             _context.IncidentTimelineEvents.Add(timeline);
             await _context.SaveChangesAsync();
+            await _cache.RemoveAsync("opsrescue:controltower:dashboard");
 
             try
             {

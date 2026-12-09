@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using OpsRescue.Data;
 using OpsRescue.DTOs;
 using OpsRescue.Hubs;
 using OpsRescue.Interface;
 using OpsRescue.Models;
+using OpsRescue.Services.Messaging;
 
 namespace OpsRescue.Services
 {
@@ -13,15 +15,21 @@ namespace OpsRescue.Services
         private readonly AppDbContext _context;
         private readonly IHubContext<IncidentHub> _hubContext;
         private readonly IPolicyService _policyService;
+        private readonly IRabbitMqEventPublisher _eventPublisher;
+        private readonly IDistributedCache _cache;
 
         public ExecutionService(
             AppDbContext context,
             IHubContext<IncidentHub> hubContext,
-            IPolicyService policyService)
+            IPolicyService policyService,
+            IRabbitMqEventPublisher eventPublisher,
+            IDistributedCache cache)
         {
             _context = context;
             _hubContext = hubContext;
             _policyService = policyService;
+            _eventPublisher = eventPublisher;
+            _cache = cache;
         }
 
         public async Task<DispatchExecutionResponseDto> DispatchExecutionAsync(
@@ -120,6 +128,7 @@ namespace OpsRescue.Services
             _context.ManagerApprovalLogs.Add(approvalLog);
             _context.IncidentTimelineEvents.Add(timelineEntry);
             await _context.SaveChangesAsync();
+            await _cache.RemoveAsync("opsrescue:controltower:dashboard");
 
             var response = new DispatchExecutionResponseDto
             {
@@ -142,6 +151,7 @@ namespace OpsRescue.Services
             try
             {
                 await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("ExecutionDispatched", response);
+                await _eventPublisher.PublishAsync("recovery.dispatched", response);
                 await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("IncidentStatusChanged", new
                 {
                     incidentId = normalizedIncidentId,

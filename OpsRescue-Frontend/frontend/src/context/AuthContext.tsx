@@ -112,14 +112,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     void refreshUser()
-      .catch(() => setUser(null))
+      .catch(() => {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        setSessionToken(null);
+        setUser(null);
+      })
       .finally(() => setIsInitializing(false));
   }, [refreshUser]);
 
   useEffect(() => {
-    if (!sessionToken) return undefined;
+    if (!sessionToken || user?.role === 'Delivery Partner') return undefined;
     return connectControlTowerHub();
-  }, [sessionToken]);
+  }, [sessionToken, user?.role]);
 
   const value = useMemo<AuthContextValue>(() => ({
     user,

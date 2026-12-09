@@ -2,13 +2,15 @@ import { useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity, AlertTriangle, Bell, ClipboardList, Gauge,
-  LayoutDashboard, LogOut, PackageCheck, Radio, Search, ShieldCheck, Siren, Workflow,
+  LayoutDashboard, LogOut, MapPin, PackageCheck, Radio, Search, ShieldCheck, Siren, Workflow,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
+import { DEMO_FALLBACK_ENABLED } from '../services/api';
 
 const primaryLinks = [
   { to: '/control-tower', label: 'Control Tower', icon: Gauge },
+  { to: '/live-map', label: 'Live Delivery Map', icon: MapPin },
   { to: '/events', label: 'Event & Exception Detection', icon: Radio },
   { to: '/incidents', label: 'Incident Management', icon: Siren },
 ];
@@ -21,7 +23,7 @@ const integrations = [
   { slug: 'accountability-trust-score', label: 'Accountability & Trust Score', icon: ShieldCheck },
 ];
 const moduleTitles: Record<string, string> = {
-  '/control-tower': 'Control Tower', '/events': 'Event & Exception Detection', '/incidents': 'Incident Management',
+  '/control-tower': 'Control Tower', '/live-map': 'Live Delivery Map', '/events': 'Event & Exception Detection', '/incidents': 'Incident Management',
 };
 const apiStatusLabels = {
   idle: 'API NOT CHECKED',
@@ -73,7 +75,7 @@ export function AppShell() {
             <nav className="integration-nav" aria-label="Connected teammate modules">
               {integrations.map(({ slug, label, icon: Icon }) => (
                 <NavLink key={slug} to={`/integrations/${slug}`} className={({ isActive }) => `nav-link nav-link-subtle ${isActive ? 'nav-link-active' : ''}`}>
-                  <Icon size={16} strokeWidth={1.7} /><span>{label}</span><span className="nav-contract-dot" title="Live API Connected" />
+                  <Icon size={16} strokeWidth={1.7} /><span>{label}</span><span className="nav-contract-dot" title={apiStatus === 'connected' ? 'Live API Connected' : 'Live API status unavailable'} />
                 </NavLink>
               ))}
             </nav>
@@ -99,8 +101,8 @@ export function AppShell() {
           <div className="topbar-actions">
             <div className={`connection-status connection-status-${apiStatus}`} role="status"><span className={`connection-dot connection-dot-${apiStatus}`} /><span>{apiStatusLabels[apiStatus]}</span></div>
             <div className="notification-wrap">
-              <button className={`icon-button notification-button ${notificationsOpen ? 'is-active' : ''}`} aria-label="Notifications" onClick={() => setNotificationsOpen((open) => !open)}><Bell size={17} /><span className="notification-count">3</span></button>
-              {notificationsOpen && <div className="notification-popover"><strong>Notifications</strong><div><span className="notification-marker marker-red" />P1 cold-chain incident needs review <small>2 min ago</small></div><div><span className="notification-marker marker-yellow" />4 approvals awaiting sign-off <small>8 min ago</small></div><div><span className="notification-marker marker-blue" />Recovery ETA updated for SHP-1042 <small>12 min ago</small></div></div>}
+              <button className={`icon-button notification-button ${notificationsOpen ? 'is-active' : ''}`} aria-label="Notifications" onClick={() => setNotificationsOpen((open) => !open)}><Bell size={17} /><span className="notification-count">{DEMO_FALLBACK_ENABLED ? 3 : 0}</span></button>
+              {notificationsOpen && <div className="notification-popover"><strong>Notifications</strong>{DEMO_FALLBACK_ENABLED ? <><div><span className="notification-marker marker-red" />P1 cold-chain incident needs review <small>2 min ago</small></div><div><span className="notification-marker marker-yellow" />4 approvals awaiting sign-off <small>8 min ago</small></div><div><span className="notification-marker marker-blue" />Recovery ETA updated for SHP-1042 <small>12 min ago</small></div></> : <p>No live notification feed is configured.</p>}</div>}
             </div>
             <button className="topbar-avatar" title={displayName} aria-label={`Signed in as ${displayName}`}>{initials}</button>
           </div>
@@ -109,7 +111,7 @@ export function AppShell() {
           {apiStatus === 'offline' && (
             <div className="access-denied-banner" role="alert">
               <strong>Backend API Offline</strong>
-              <span>Unable to reach the OpsRescue API at https://localhost:7269. Ensure the backend server is running; showing cached data until connection resumes.</span>
+              <span>Unable to reach the configured OpsRescue API. Check the API base URL and backend or reverse-proxy availability; live mode does not replace failed requests with sample data.</span>
             </div>
           )}
           {apiError && apiStatus !== 'offline' && (

@@ -1,6 +1,6 @@
 -- database/migrations/004_create_incident_intelligence_tables.sql
 -- Description: Creates normalized tables for Impact, Simulation, and SLA Risk modules
-USE authpractice;
+SET NAMES utf8mb4;
 
 -- 1. Base Incidents Table
 CREATE TABLE IF NOT EXISTS `incidents` (
@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS `incidents` (
     `liquidated_penalty` DECIMAL(14,2) NOT NULL DEFAULT 0,
     `remaining_sla_buffer_minutes` INT NOT NULL DEFAULT 0,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 2. Impact Blast Radius Breakdown (1-to-1 with incidents)
 CREATE TABLE IF NOT EXISTS `impact_blast_radiuses` (
@@ -25,10 +25,10 @@ CREATE TABLE IF NOT EXISTS `impact_blast_radiuses` (
     `shipments` INT NOT NULL DEFAULT 0,
     `purchase_orders` INT NOT NULL DEFAULT 0,
     `consignees` INT NOT NULL DEFAULT 0,
-    CONSTRAINT `fk_blast_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_blast_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 3. Impact Exposure Dossier (Consignees at risk)
 CREATE TABLE IF NOT EXISTS `impact_exposure_dossiers` (
@@ -46,10 +46,10 @@ CREATE TABLE IF NOT EXISTS `impact_exposure_dossiers` (
     `clinical_or_business_impact` TEXT NOT NULL,
     `assigned_carrier` VARCHAR(100) NOT NULL,
     `cargo_details` TEXT NOT NULL,
-    CONSTRAINT `fk_dossier_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_dossier_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 4. Impact Graph Nodes
 CREATE TABLE IF NOT EXISTS `impact_graph_nodes` (
@@ -62,10 +62,10 @@ CREATE TABLE IF NOT EXISTS `impact_graph_nodes` (
     `status` VARCHAR(100) NOT NULL,
     `subtitle` VARCHAR(150) NOT NULL DEFAULT '',
     `attributes_json` TEXT NULL,
-    CONSTRAINT `fk_nodes_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_nodes_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 5. Impact Graph Edges
 CREATE TABLE IF NOT EXISTS `impact_graph_edges` (
@@ -76,10 +76,10 @@ CREATE TABLE IF NOT EXISTS `impact_graph_edges` (
     `relationship` VARCHAR(50) NOT NULL,
     `label` VARCHAR(100) NULL,
     `severity` VARCHAR(50) NOT NULL DEFAULT 'High',
-    CONSTRAINT `fk_edges_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_edges_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 6. Incident Simulations Metadata (1-to-1)
 CREATE TABLE IF NOT EXISTS `incident_simulations` (
@@ -91,10 +91,10 @@ CREATE TABLE IF NOT EXISTS `incident_simulations` (
     `key_tradeoff_finding` TEXT NOT NULL,
     `why_recommended` TEXT NOT NULL,
     `why_rejected_alternatives` TEXT NOT NULL,
-    CONSTRAINT `fk_sim_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_sim_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 7. Simulation Strategies
 CREATE TABLE IF NOT EXISTS `simulation_strategies` (
@@ -120,10 +120,10 @@ CREATE TABLE IF NOT EXISTS `simulation_strategies` (
     `operational_governance` TEXT NULL,
     `required_approval_tier` VARCHAR(50) NOT NULL DEFAULT 'Tier 1',
     `governance_alert` TEXT NULL,
-    CONSTRAINT `fk_strat_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_strat_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 8. SLA Risk Assessments (1-to-1)
 CREATE TABLE IF NOT EXISTS `sla_risk_assessments` (
@@ -142,10 +142,10 @@ CREATE TABLE IF NOT EXISTS `sla_risk_assessments` (
     `financial_exposure` DECIMAL(12,2) NOT NULL DEFAULT 0,
     `financial_exposure_type` VARCHAR(100) NOT NULL DEFAULT 'Contractual liquidated damages',
     `remaining_buffer_badge` VARCHAR(100) NOT NULL,
-    CONSTRAINT `fk_sla_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_sla_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 9. SLA Trend Points
 CREATE TABLE IF NOT EXISTS `sla_trend_points` (
@@ -157,10 +157,10 @@ CREATE TABLE IF NOT EXISTS `sla_trend_points` (
     `breach_curve_probability` DECIMAL(5,2) NOT NULL DEFAULT 0,
     `is_current_point` BOOLEAN NOT NULL DEFAULT FALSE,
     `is_hard_breach_threshold` BOOLEAN NOT NULL DEFAULT FALSE,
-    CONSTRAINT `fk_trend_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_trend_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 10. SLA Contributing Factors
 CREATE TABLE IF NOT EXISTS `sla_contributing_factors` (
@@ -172,10 +172,10 @@ CREATE TABLE IF NOT EXISTS `sla_contributing_factors` (
     `contribution_percentage` INT NOT NULL DEFAULT 0,
     `description` TEXT NOT NULL,
     `key_metrics_json` TEXT NULL,
-    CONSTRAINT `fk_factors_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_factors_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 11. SLA Shipment Context (1-to-1)
 CREATE TABLE IF NOT EXISTS `sla_shipment_contexts` (
@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS `sla_shipment_contexts` (
     `criticality` VARCHAR(150) NOT NULL,
     `temperature_status` VARCHAR(100) NOT NULL,
     `assigned_vehicle` VARCHAR(100) NOT NULL,
-    CONSTRAINT `fk_context_incident` FOREIGN KEY (`incident_id`) 
-        REFERENCES `incidents` (`incident_id`) 
+    CONSTRAINT `fk_context_incident` FOREIGN KEY (`incident_id`)
+        REFERENCES `incidents` (`incident_id`)
         ON DELETE CASCADE ON UPDATE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

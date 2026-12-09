@@ -1,6 +1,5 @@
 -- database/migrations/006_create_events_table.sql
 -- Description: Persists operational anomaly & telemetry events in MySQL
-USE authpractice;
 
 CREATE TABLE IF NOT EXISTS `operational_events` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -19,4 +18,4 @@ CREATE TABLE IF NOT EXISTS `operational_events` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX `idx_events_status` (`status`),
     INDEX `idx_events_severity` (`severity`)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

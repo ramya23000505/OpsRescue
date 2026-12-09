@@ -1,21 +1,31 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using OpsRescue.Data;
 using OpsRescue.DTOs;
 using OpsRescue.Interface;
+using System.Text.Json;
 
 namespace OpsRescue.Services
 {
     public class ControlTowerService : IControlTowerService
     {
         private readonly AppDbContext _context;
+        private readonly IDistributedCache _cache;
 
-        public ControlTowerService(AppDbContext context)
+        public ControlTowerService(AppDbContext context, IDistributedCache cache)
         {
             _context = context;
+            _cache = cache;
         }
 
         public async Task<ControlTowerDashboardDto> GetDashboardOverviewAsync()
         {
+            var cached = await _cache.GetStringAsync("opsrescue:controltower:dashboard");
+            if (!string.IsNullOrWhiteSpace(cached))
+            {
+                var cachedDashboard = JsonSerializer.Deserialize<ControlTowerDashboardDto>(cached);
+                if (cachedDashboard != null) return cachedDashboard;
+            }
             var incidents = await _context.Incidents
                 .AsNoTracking()
                 .Include(i => i.BlastRadius)
@@ -106,7 +116,7 @@ namespace OpsRescue.Services
                 ManagedRisk = incidents.Count(i => i.RemainingSlaBufferMinutes > 90)
             };
 
-            return new ControlTowerDashboardDto
+            var dashboard = new ControlTowerDashboardDto
             {
                 Kpis = new ControlTowerKpisDto
                 {
@@ -131,6 +141,8 @@ namespace OpsRescue.Services
                     LastSyncedAt = DateTime.UtcNow
                 }
             };
+            await _cache.SetStringAsync("opsrescue:controltower:dashboard", JsonSerializer.Serialize(dashboard), new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(45) });
+            return dashboard;
         }
 
         public async Task<LiveDeliveryMapResponseDto> GetLiveMapAsync()

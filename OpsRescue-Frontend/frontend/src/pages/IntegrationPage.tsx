@@ -75,7 +75,7 @@ export function IntegrationPage() {
 
     const activeIncidentId = state.incidents.some((i) => i.id === selectedIncidentId)
         ? selectedIncidentId
-        : (state.incidents[0]?.id ?? 'INC-1001');
+        : (state.incidents[0]?.id ?? '');
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -83,10 +83,10 @@ export function IntegrationPage() {
     const [matrix, setMatrix] = useState<any[]>([]);
     const [trustSummary, setTrustSummary] = useState<any>(null);
     const [strategies, setStrategies] = useState<any[]>([]);
-    const [selectedStrategyId, setSelectedStrategyId] = useState('STRAT-02');
+    const [selectedStrategyId, setSelectedStrategyId] = useState('');
     const [policyResult, setPolicyResult] = useState<any>(null);
-    const [dispatchPartner, setDispatchPartner] = useState('TransExpress Fast-Response Unit');
-    const [dispatchVehicle, setDispatchVehicle] = useState('TRK-RELIEF-401');
+    const [dispatchPartner, setDispatchPartner] = useState('');
+    const [dispatchVehicle, setDispatchVehicle] = useState('');
     const [dispatchNotes, setDispatchNotes] = useState('');
     const [dispatchFeedback, setDispatchFeedback] = useState('');
     const [dispatchError, setDispatchError] = useState('');
@@ -99,6 +99,13 @@ export function IntegrationPage() {
         setError('');
         setDispatchFeedback('');
         setDispatchError('');
+
+        if (!activeIncidentId) {
+            setData(null);
+            setError('No incidents are available from the API for this module.');
+            setLoading(false);
+            return () => { active = false; };
+        }
 
         const load = async () => {
             try {
@@ -114,13 +121,13 @@ export function IntegrationPage() {
                 } else if (slug === 'policy-approvals') {
                     const [mat, sim] = await Promise.all([
                         apiGetPolicyMatrix(),
-                        apiGetSimulation(activeIncidentId).catch(() => null),
+                        apiGetSimulation(activeIncidentId),
                     ]);
                     const strats: any[] = sim?.strategies ?? [];
                     const defaultStrat =
                         strats.find((s) => s.isRecommended)?.strategyId ??
                         strats[0]?.strategyId ??
-                        'STRAT-01';
+                        '';
                     if (active) {
                         setMatrix(mat);
                         setStrategies(strats);
@@ -128,21 +135,19 @@ export function IntegrationPage() {
                         setData(sim);
                     }
                     if (defaultStrat) {
-                        const evalRes = await apiEvaluatePolicy(activeIncidentId, defaultStrat).catch(
-                            () => null,
-                        );
+                        const evalRes = await apiEvaluatePolicy(activeIncidentId, defaultStrat);
                         if (active) setPolicyResult(evalRes);
                     }
                 } else if (slug === 'recovery-execution') {
                     const [execRes, sim] = await Promise.all([
-                        apiGetExecutionStatus(activeIncidentId).catch(() => null),
-                        apiGetSimulation(activeIncidentId).catch(() => null),
+                        apiGetExecutionStatus(activeIncidentId),
+                        apiGetSimulation(activeIncidentId),
                     ]);
                     const strats: any[] = sim?.strategies ?? [];
                     const defaultStrat =
                         strats.find((s) => s.isRecommended)?.strategyId ??
                         strats[0]?.strategyId ??
-                        'STRAT-01';
+                        '';
                     if (active) {
                         setData(execRes);
                         setStrategies(strats);
@@ -151,7 +156,7 @@ export function IntegrationPage() {
                 } else if (slug === 'accountability-trust-score') {
                     const [sumRes, incRes] = await Promise.all([
                         apiGetTrustScoreSummary(),
-                        apiGetTrustScore(activeIncidentId).catch(() => null),
+                        apiGetTrustScore(activeIncidentId),
                     ]);
                     if (active) {
                         setTrustSummary(sumRes);
@@ -221,7 +226,7 @@ export function IntegrationPage() {
           <>
         <select
               className="control-select"
-    aria - label="Select incident"
+    aria-label="Select incident"
     value = { activeIncidentId }
     onChange = {(e) => setSelectedIncidentId(e.target.value)
 }
@@ -241,7 +246,7 @@ onClick = {() => setReloadTick((t) => t + 1)}
             >
     <RefreshCw size={ 15 } className = { loading? 'spin': '' } /> Refresh
         </button>
-        < Link className = "button button-secondary" to = "/incidents" >
+        <Link className = "button button-secondary" to = "/incidents" >
             <ArrowLeft size={ 15 } /> Back to incidents
                 </Link>
                 </>
@@ -252,7 +257,7 @@ onClick = {() => setReloadTick((t) => t + 1)}
     error && (
         <div className="role-dashboard-error" role = "alert" >
             <strong>Module Data Notice </strong>
-                < span > { error } </span>
+                <span > { error } </span>
                 </div>
       )
 }
@@ -301,26 +306,26 @@ tone = "green"
     />
     </section>
 
-    < section className = "panel incident-queue-panel" >
+    <section className = "panel incident-queue-panel" >
         <div className="panel-heading queue-heading" >
             <div>
             <div className="panel-title-row" >
                 <h2>Exposure Dossier({ data.incidentId }) </h2>
-                    < SeverityBadge severity = { data.severity } />
+                    <SeverityBadge severity = { data.severity } />
                         </div>
-                        < p > { data.rootCause } </p>
+                        <p > { data.rootCause } </p>
                         </div>
                         </div>
-                        < div className = "table-scroll" >
+                        <div className = "table-scroll" >
                             <table className="data-table" >
                                 <thead>
                                 <tr>
                                 <th>CONSIGNEE </th>
-                                < th > TIER / RISK </th>
-                                < th > PO REF </th>
-                                    < th > VALUE AT RISK </th>
-                                        < th > BUFFER </th>
-                                        < th > IMPACT </th>
+                                <th > TIER / RISK </th>
+                                <th > PO REF </th>
+                                    <th > VALUE AT RISK </th>
+                                        <th > BUFFER </th>
+                                        <th > IMPACT </th>
                                         </tr>
                                         </thead>
                                         <tbody>
@@ -330,24 +335,24 @@ tone = "green"
         <td>
         <div className="table-main" >
         { item.entityName }
-    < span className = "table-subline" >
+    <span className = "table-subline" >
     { item.location } · { item.assignedCarrier }
     </span>
     </div>
     </td>
-    < td >
+    <td >
     <div className="table-main" >
     { item.tier }
-    < span className = "table-subline" > { item.riskLevel } </span>
+    <span className = "table-subline" > { item.riskLevel } </span>
     </div>
     </td>
-    < td > { item.poReference } </td>
-    < td >
+    <td > { item.poReference } </td>
+    <td >
     <strong>{ item.valueAtRiskFormatted } </strong>
-    < div className = "table-subline" > { item.slaPenaltyRate } </div>
+    <div className = "table-subline" > { item.slaPenaltyRate } </div>
     </td>
-    < td > { item.bufferRemainingFormatted } </td>
-    < td > { item.clinicalOrBusinessImpact } </td>
+    <td > { item.bufferRemainingFormatted } </td>
+    <td > { item.clinicalOrBusinessImpact } </td>
     </tr>
     ))
 }
@@ -356,24 +361,24 @@ tone = "green"
     </div>
     </section>
 
-    < section className = "panel" style = {{ padding: 16 }}>
+    <section className = "panel" style = {{ padding: 16 }}>
         <div className="dossier-card-heading" >
             <div>
             <div className="eyebrow" > CAUSAL PROPAGATION GRAPH </div>
-                < h3 > Nodes & amp; Impact Edges </h3>
+                <h3 > Nodes &amp; Impact Edges </h3>
                     </div>
-                    < span className = "mini-count" >
+                    <span className = "mini-count" >
                         {(data.graphNodes ?? []).length} NODES · { (data.graphEdges ?? []).length } EDGES
                             </span>
                             </div>
-                            < div className = "table-scroll" >
+                            <div className = "table-scroll" >
                                 <table className="data-table" >
                                     <thead>
                                     <tr>
                                     <th>NODE </th>
-                                    < th > TYPE / TIER </th>
-                                    < th > STATUS </th>
-                                    < th > SUBTITLE </th>
+                                    <th > TYPE / TIER </th>
+                                    <th > STATUS </th>
+                                    <th > SUBTITLE </th>
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -386,15 +391,33 @@ tone = "green"
         <td>
                         { n.nodeType } · Tier { n.tierLevel }
     </td>
-    < td >
+    <td >
     <StatusBadge status={ statusValue(n.status, n.Status)
 } />
     </td>
-    < td > { n.subtitle } </td>
+                        <td > { n.subtitle } </td>
     </tr>
                   ))}
 </tbody>
     </table>
+    </div>
+    <div className = "table-scroll" style = {{ marginTop: 12 }}>
+        <table className="data-table">
+            <thead>
+                <tr><th>FROM</th><th>RELATIONSHIP</th><th>TO</th><th>LABEL</th><th>SEVERITY</th></tr>
+            </thead>
+            <tbody>
+                {(data.graphEdges ?? []).map((edge: any, index: number) => (
+                    <tr key={`${edge.from}-${edge.to}-${edge.relationship}-${index}`}>
+                        <td>{edge.from ?? '—'}</td>
+                        <td>{edge.relationship ?? '—'}</td>
+                        <td>{edge.to ?? '—'}</td>
+                        <td>{edge.label ?? '—'}</td>
+                        <td><StatusBadge status={statusValue(edge.severity)} /></td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
     </div>
     </section>
     </>
@@ -436,7 +459,7 @@ tone = "green"
     />
     </section>
 
-    < div className = "integration-detail-grid" >
+    <div className = "integration-detail-grid" >
         <section className="panel integration-contract-card" >
             <div className="dossier-card-heading" >
                 <div>
@@ -445,52 +468,52 @@ tone = "green"
 { data.shipmentId } · { data.route }
 </h3>
     </div>
-    < SeverityBadge severity = { data.severity } />
+    <SeverityBadge severity = { data.severity } />
         </div>
-        < div className = "contract-detail-row" >
+        <div className = "contract-detail-row" >
             <span>CONSIGNEE </span>
-            < strong > { data.shipmentContext?.consignee ?? '—' } </strong>
+            <strong > { data.shipmentContext?.consignee ?? '—' } </strong>
             </div>
-            < div className = "contract-detail-row" >
+            <div className = "contract-detail-row" >
                 <span>MASTER SLA </span>
-                    < strong > { data.shipmentContext?.masterSla ?? '—' } </strong>
+                    <strong > { data.shipmentContext?.masterSla ?? '—' } </strong>
                     </div>
-                    < div className = "contract-detail-row" >
+                    <div className = "contract-detail-row" >
                         <span>CRITICALITY </span>
-                        < strong > { data.shipmentContext?.criticality ?? '—' } </strong>
+                        <strong > { data.shipmentContext?.criticality ?? '—' } </strong>
                         </div>
-                        < div className = "contract-detail-row" >
+                        <div className = "contract-detail-row" >
                             <span>TEMPERATURE </span>
-                            < strong > { data.shipmentContext?.temperatureStatus ?? '—' } </strong>
+                            <strong > { data.shipmentContext?.temperatureStatus ?? '—' } </strong>
                             </div>
-                            < div className = "contract-detail-row" >
+                            <div className = "contract-detail-row" >
                                 <span>VEHICLE </span>
-                                < strong > { data.shipmentContext?.assignedVehicle ?? '—' } </strong>
+                                <strong > { data.shipmentContext?.assignedVehicle ?? '—' } </strong>
                                 </div>
                                 </section>
 
-                                < section className = "panel integration-outputs-card" >
+                                <section className = "panel integration-outputs-card" >
                                     <div className="dossier-card-heading" >
                                         <div>
                                         <div className="eyebrow" > CONTRIBUTING RISK FACTORS </div>
-                                            < h3 > Breach Drivers </h3>
+                                            <h3 > Breach Drivers </h3>
                                                 </div>
-                                                < span className = "mini-count" > {(data.contributingFactors ?? []).length} FACTORS </span>
+                                                <span className = "mini-count" > {(data.contributingFactors ?? []).length} FACTORS </span>
                                                     </div>
-                                                    < div className = "sla-bars" >
+                                                    <div className = "sla-bars" >
                                                         {(data.contributingFactors ?? []).map((f: any) => (
                                                             <div key= { f.factorName } style = {{ marginBottom: 10 }}>
                                                         <div className="sla-bar-row" >
                                                         <span>{ f.factorName } </span>
-                                                        < div className = "sla-track" >
+                                                        <div className = "sla-track" >
                                                         <i
                           className="sla-fill sla-red"
                           style = {{ width: `${f.contributionPercentage}%` }}
                         />
                                                             </div>
-                                                            < strong > { f.contributionPercentage } % </strong>
+                                                            <strong > { f.contributionPercentage } % </strong>
                                                             </div>
-                                                            < small style = {{ color: 'var(--muted)' }}>
+                                                            <small style = {{ color: 'var(--muted)' }}>
                                                         { f.severityBadge } — { f.description }
                                                         </small>
                                                         </div>
@@ -508,28 +531,28 @@ tone = "green"
         <section className="panel" style = {{ padding: 16 }
 }>
     <div className="eyebrow" > OPTIMIZATION SUMMARY · { data.shipmentId } </div>
-        < h2 style = {{ margin: '4px 0' }}> { data.optimizationEngineHeadline } </h2>
-            < p style = {{ margin: '6px 0' }}> { data.recommendationSummary } </p>
-                < div style = {{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 8 }}>
+        <h2 style = {{ margin: '4px 0' }}> { data.optimizationEngineHeadline } </h2>
+            <p style = {{ margin: '6px 0' }}> { data.recommendationSummary } </p>
+                <div style = {{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 8 }}>
                     <strong>Recommended: { data.recommendedStrategyId } </strong>
-                        < span > { data.tradeoffSummary?.netBenefitFormatted } </span>
-                        < span style = {{ color: 'var(--muted)' }}>
+                        <span > { data.tradeoffSummary?.netBenefitFormatted } </span>
+                        <span style = {{ color: 'var(--muted)' }}>
                         { data.tradeoffSummary?.keyTradeoffFinding }
                             </span>
                             </div>
                             </section>
 
-                            < section className = "panel incident-queue-panel" >
+                            <section className = "panel incident-queue-panel" >
                                 <div className="table-scroll" >
                                     <table className="data-table" >
                                         <thead>
                                         <tr>
                                         <th>STRATEGY </th>
-                                        < th > PREDICTED DELIVERY </th>
-                                            < th > EST.OUTLAY </th>
-                                            < th > SLA SUCCESS </th>
-                                                < th > TIER </th>
-                                                < th > PROTOCOL </th>
+                                        <th > PREDICTED DELIVERY </th>
+                                            <th > EST.OUTLAY </th>
+                                            <th > SLA SUCCESS </th>
+                                                <th > TIER </th>
+                                                <th > PROTOCOL </th>
                                                 </tr>
                                                 </thead>
                                                 <tbody>
@@ -539,7 +562,7 @@ tone = "green"
         <td>
         <div className="table-main" >
     { s.strategyId } · { s.title }
-    < span className = "table-subline" >
+    <span className = "table-subline" >
     { s.categoryTag }
                             { s.recommendationBadge ? ` · ${s.recommendationBadge}` : '' }
         </span>
@@ -547,17 +570,17 @@ tone = "green"
         </td>
         <td>
                         { s.predictedDeliveryTime }
-        < div className = "table-subline" > { s.deliveryMargin } </div>
+        <div className = "table-subline" > { s.deliveryMargin } </div>
         </td>
-        < td >
+        <td >
         <strong>{ s.estimatedOutlayFormatted } </strong>
-        < div className = "table-subline" > { s.outlayBreakdown } </div>
+        <div className = "table-subline" > { s.outlayBreakdown } </div>
         </td>
-        < td >
+        <td >
         <strong>{ s.slaSuccessProbabilityFormatted } </strong>
-        < div className = "table-subline" > { s.liquidatedDamagesImpactFormatted } </div>
+        <div className = "table-subline" > { s.liquidatedDamagesImpactFormatted } </div>
         </td>
-        < td >
+        <td >
         <StatusBadge
                           status={
         statusValue(
@@ -599,7 +622,7 @@ tone = "green"
     <div className="dossier-card-heading" >
         <div>
         <div className="eyebrow" > POLICY EVALUATION </div>
-            < h3 > Evaluate Strategy Governance </h3>
+            <h3 > Evaluate Strategy Governance </h3>
                 </div>
                 < select
 className = "control-select"
@@ -629,28 +652,28 @@ onChange = {(e) => void handleEvaluateStrategy(e.target.value)}
         )
     }
                     />
-        < strong > { policyResult.governanceVerdict } </strong>
-        < span > Cost: { policyResult.estimatedInterventionCostFormatted } </span>
-            < span > Protected: { policyResult.protectedRevenueValueFormatted } </span>
+        <strong > { policyResult.governanceVerdict } </strong>
+        <span > Cost: { policyResult.estimatedInterventionCostFormatted } </span>
+            <span > Protected: { policyResult.protectedRevenueValueFormatted } </span>
                 </div>
-                < div className = "output-list" >
+                <div className = "output-list" >
                     {(policyResult.appliedRules ?? []).map((rule: any) => (
                         <div className= "output-item" key = { rule.ruleCode } >
                         <span className="output-check" >
                     <Check size={ 14} />
                     </span>
-                    < span >
+                    <span >
                     <strong>
                     { rule.ruleCode }({ rule.ruleName }):
                         </strong>{' '}
                           { rule.impactOnApproval }
                         </span>
-                        < span > { rule.passed ? 'PASS' : 'REVIEW' } </span>
+                        <span > { rule.passed ? 'PASS' : 'REVIEW' } </span>
                         </div>
                     ))
 }
 </div>
-    < p style = {{ marginTop: 10, color: 'var(--muted)' }}>
+    <p style = {{ marginTop: 10, color: 'var(--muted)' }}>
         Next step: { policyResult.recommendedNextStep }
 </p>
     </div>
@@ -662,17 +685,17 @@ onChange = {(e) => void handleEvaluateStrategy(e.target.value)}
     <div className="panel-heading queue-heading" >
         <div>
         <h2>Operational Policy Approval Matrix </h2>
-            < p > Unified cost thresholds and role authority </p>
+            <p > Unified cost thresholds and role authority </p>
                 </div>
                 </div>
-                < div className = "table-scroll" >
+                <div className = "table-scroll" >
                     <table className="data-table" >
                         <thead>
                         <tr>
                         <th>TIER </th>
-                        < th > COST THRESHOLD </th>
-                            < th > REQUIRED ROLE </th>
-                                < th > DESCRIPTION </th>
+                        <th > COST THRESHOLD </th>
+                            <th > REQUIRED ROLE </th>
+                                <th > DESCRIPTION </th>
                                 </tr>
                                 </thead>
                                 <tbody>
@@ -682,9 +705,9 @@ onChange = {(e) => void handleEvaluateStrategy(e.target.value)}
         <td>
         <strong>{ row.tier } </strong>
         </td>
-        < td > { row.costThreshold } </td>
-        < td > { row.requiredRole } </td>
-        < td > { row.description } </td>
+        <td > { row.costThreshold } </td>
+        <td > { row.requiredRole } </td>
+        <td > { row.description } </td>
         </tr>
     ))
 }
@@ -697,41 +720,41 @@ onChange = {(e) => void handleEvaluateStrategy(e.target.value)}
 
 {/* MODULE 06: RECOVERY EXECUTION */ }
 {
-    !loading && slug === 'recovery-execution' && (
+    !loading && slug === 'recovery-execution' && activeIncidentId && (
         <div className="integration-detail-grid" >
             <section className="panel integration-contract-card" >
                 <div className="dossier-card-heading" >
                     <div>
                     <div className="eyebrow" > LATEST EXECUTION STATUS </div>
-                        < h3 > { activeIncidentId } </h3>
+                        <h3 > { activeIncidentId } </h3>
                         </div>
-                        < PackageCheck size = { 18} />
+                        <PackageCheck size = { 18} />
                             </div>
     {
         data ? (
             <>
             <div className= "contract-detail-row" >
             <span>EXECUTION ID </span>
-                < strong > { data.executionId ?? '—' } </strong>
-                < StatusBadge status = { statusValue(data.status, data.Status) } />
+                <strong > { data.executionId ?? '—' } </strong>
+                <StatusBadge status = { statusValue(data.status, data.Status) } />
                     </div>
-                    < div className = "contract-detail-row" >
+                    <div className = "contract-detail-row" >
                         <span>STRATEGY </span>
                         <strong>
         { data.strategyId } · { data.strategyName }
         </strong>
             </div>
-            < div className = "contract-detail-row" >
+            <div className = "contract-detail-row" >
                 <span>PARTNER / VEHICLE </span>
                 <strong>
         { data.assignedPartner } · { data.vehicleId }
         </strong>
             </div>
-            < div className = "contract-detail-row" >
+            <div className = "contract-detail-row" >
                 <span>LOCATION </span>
-                < strong > { data.currentLocation } </strong>
+                <strong > { data.currentLocation } </strong>
                 </div>
-                < div className = "contract-detail-row" >
+                <div className = "contract-detail-row" >
                     <span>DISPATCHED / ETA </span>
                     <strong>
         { data.dispatchedAtFormatted } · ETA { data.estimatedRendezvousFormatted }
@@ -746,15 +769,15 @@ onChange = {(e) => void handleEvaluateStrategy(e.target.value)}
             )}
 </section>
 
-    < section className = "panel integration-outputs-card" >
+    <section className = "panel integration-outputs-card" >
         <div className="dossier-card-heading" >
             <div>
             <div className="eyebrow" > GOVERNED DISPATCH </div>
-                < h3 > Execute Approved Strategy </h3>
+                <h3 > Execute Approved Strategy </h3>
                     </div>
-                    < Workflow size = { 18} />
+                    <Workflow size = { 18} />
                         </div>
-                        < form className = "form-stack" onSubmit = {(e) => void handleDispatch(e)}>
+                        <form className = "form-stack" onSubmit = {(e) => void handleDispatch(e)}>
                             <label className="field-label" >
                                 Recovery Strategy
                                     < select
@@ -771,29 +794,31 @@ required
             </option>
             ))
                   ) : (
-                <option value="STRAT-01" > STRAT-01 </option>
+                <option value="" disabled>No strategies available</option>
             )}
 </select>
     </label>
-    < div className = "form-two-col" >
+    <div className = "form-two-col" >
         <label className="field-label" >
             Assigned Partner
                 < input
 value = { dispatchPartner }
 onChange = {(e) => setDispatchPartner(e.target.value)}
+placeholder = "Partner name"
 required
     />
     </label>
-    < label className = "field-label" >
+    <label className = "field-label" >
         Vehicle ID
             < input
 value = { dispatchVehicle }
 onChange = {(e) => setDispatchVehicle(e.target.value)}
+placeholder = "Vehicle ID"
 required
     />
     </label>
     </div>
-    < label className = "field-label" >
+    <label className = "field-label" >
         Action Notes
             < input
 value = { dispatchNotes }
@@ -813,7 +838,7 @@ placeholder = "Optional dispatch instructions"
             </p>
               )
 }
-<button className="button button-primary" type = "submit" disabled = { dispatching } >
+<button className="button button-primary" type = "submit" disabled = { dispatching || !activeIncidentId || !selectedStrategyId || strategies.length === 0 } >
 { dispatching? 'Dispatching…': 'Approve & Dispatch Execution' }
     </button>
     </form>
@@ -859,23 +884,23 @@ tone = "red"
     />
     </section>
 
-    < section className = "panel incident-queue-panel" >
+    <section className = "panel incident-queue-panel" >
         <div className="panel-heading queue-heading" >
             <div>
             <h2>Recent Accountability Evaluations </h2>
-                < p > Historical prediction accuracy across resolved interventions </p>
+                <p > Historical prediction accuracy across resolved interventions </p>
                     </div>
                     </div>
-                    < div className = "table-scroll" >
+                    <div className = "table-scroll" >
                         <table className="data-table" >
                             <thead>
                             <tr>
                             <th>INCIDENT </th>
-                            < th > STRATEGY </th>
-                            < th > PREDICTED </th>
-                            < th > ACTUAL </th>
-                            < th > TRUST SCORE </th>
-                                < th > GRADE & amp; VARIANCE </th>
+                            <th > STRATEGY </th>
+                            <th > PREDICTED </th>
+                            <th > ACTUAL </th>
+                            <th > TRUST SCORE </th>
+                                <th > GRADE &amp; VARIANCE </th>
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -885,16 +910,16 @@ tone = "red"
             <td>
             <strong>{ ev.incidentId } </strong>
             </td>
-            < td > { ev.recoveryStrategyId } </td>
-            < td > { ev.predictedRecoveryTimeMins } mins </td>
-                < td > { ev.actualRecoveryTimeMins } mins </td>
-                    < td >
+            <td > { ev.recoveryStrategyId } </td>
+            <td > { ev.predictedRecoveryTimeMins } mins </td>
+                <td > { ev.actualRecoveryTimeMins } mins </td>
+                    <td >
                     <strong>{ ev.trustScorePct } % </strong>
                     </td>
-                    < td >
+                    <td >
                     <div className="table-main" >
                     { ev.predictionAccuracyGrade }
-                        < span className = "table-subline" > { ev.varianceReason } </span>
+                        <span className = "table-subline" > { ev.varianceReason } </span>
                             </div>
                             </td>
                             </tr>

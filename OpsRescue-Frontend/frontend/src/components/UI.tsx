@@ -26,18 +26,21 @@ export function KpiCard({ label, value, detail, icon: Icon, tone = 'blue' }: { l
   );
 }
 
-export function SeverityBadge({ severity }: { severity: Severity }) {
-  const tone = severity.includes('CRITICAL') ? 'critical' : severity.includes('HIGH') ? 'high' : severity.includes('MEDIUM') ? 'medium' : 'low';
-  return <span className={`badge badge-${tone}`}><span className="badge-dot" />{severity}</span>;
+export function SeverityBadge({ severity }: { severity?: Severity | string | null }) {
+  const label = typeof severity === 'string' && severity.trim() ? severity.trim() : 'UNKNOWN';
+  const normalized = label.toUpperCase();
+  const tone = normalized.includes('CRITICAL') ? 'critical' : normalized.includes('HIGH') ? 'high' : normalized.includes('MEDIUM') ? 'medium' : 'low';
+  return <span className={`badge badge-${tone}`}><span className="badge-dot" />{label}</span>;
 }
 
-export function StatusBadge({ status }: { status: IncidentStatus | string }) {
-  const text = status.toUpperCase();
-  const tone = text.includes('RESOLVED') || text.includes('TRIAGED') ? 'success'
-    : text.includes('CRITICAL') || text.includes('ACTION') ? 'critical'
-      : text.includes('PENDING') ? 'warning'
-        : text.includes('MITIGAT') ? 'blue' : 'neutral';
-  return <span className={`status-badge status-${tone}`}>{status}</span>;
+export function StatusBadge({ status }: { status?: IncidentStatus | string | null }) {
+  const text = typeof status === 'string' && status.trim() ? status.trim() : 'UNKNOWN';
+  const normalized = text.toUpperCase();
+  const tone = normalized.includes('RESOLVED') || normalized.includes('TRIAGED') ? 'success'
+    : normalized.includes('CRITICAL') || normalized.includes('ACTION') ? 'critical'
+      : normalized.includes('PENDING') ? 'warning'
+        : normalized.includes('MITIGAT') ? 'blue' : 'neutral';
+  return <span className={`status-badge status-${tone}`}>{text}</span>;
 }
 
 export function Modal({ title, description, onClose, children, wide = false }: { title: string; description?: string; onClose: () => void; children: ReactNode; wide?: boolean }) {

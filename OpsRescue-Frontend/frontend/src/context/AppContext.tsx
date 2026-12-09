@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, useEffect, useRef, type ReactNode } from 'react';
 import { createInitialDemoState } from '../data/demoData';
 import {
+  DEMO_FALLBACK_ENABLED,
   SIGNALR_REFRESH_EVENT,
   apiAddIncidentNote,
   apiCreateEvent,
@@ -17,11 +18,12 @@ import {
   type ControlTowerDashboardResponse,
 } from '../services/api';
 import { useAuth } from './AuthContext';
-import type { DemoState, EventRecord, Incident, IncidentStatus, TimelineEntry } from '../types';
+import type { DemoState, EventRecord, Incident, IncidentStatus } from '../types';
 
 const STORAGE_KEY = 'opsrescue.golden-demo.v1';
 
 function loadState(): DemoState {
+  if (!DEMO_FALLBACK_ENABLED) return { events: [], incidents: [], timelines: {}, rules: {} };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -71,26 +73,20 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function currentTime(): string {
-  return new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' }).format(new Date());
-}
-
-function timelineItem(title: string, detail: string, tone: TimelineEntry['tone'] = 'default'): TimelineEntry {
-  return { id: `tl-${Date.now()}-${Math.random().toString(16).slice(2, 7)}`, time: currentTime(), title, detail, tone };
-}
-
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DemoState>(loadState);
   const [controlTower, setControlTower] = useState<ControlTowerDashboardResponse | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
-  const [selectedEventId, setSelectedEventId] = useState('EVT-9401');
-  const [selectedIncidentId, setSelectedIncidentId] = useState('INC-1001');
+  const [selectedEventId, setSelectedEventId] = useState(DEMO_FALLBACK_ENABLED ? 'EVT-9401' : '');
+  const [selectedIncidentId, setSelectedIncidentId] = useState(DEMO_FALLBACK_ENABLED ? 'INC-1001' : '');
   const { user } = useAuth();
+  const canAccessOperations = user?.role !== 'Delivery Partner';
   const stateRef = useRef(state);
   stateRef.current = state;
 
   useEffect(() => {
+    if (!DEMO_FALLBACK_ENABLED) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -101,7 +97,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const clearApiError = useCallback(() => setApiError(null), []);
 
   const refresh = useCallback(async () => {
-    if (!user) return;
+    if (!user || !canAccessOperations) return;
     try {
       const current = stateRef.current;
       const [summary, events, incidents] = await Promise.all([
@@ -127,10 +123,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Unable to refresh live operational data.');
     }
-  }, [user]);
+  }, [user, canAccessOperations]);
 
   const loadIncidentTimeline = useCallback(async (id: string) => {
-    if (!user || !id) return;
+    if (!user || !canAccessOperations || !id) return;
     try {
       const detail = await apiGetIncidentDetail(id);
       const entries = mapTimelineEntries(detail);
@@ -140,24 +136,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
           timelines: { ...prev.timelines, [id]: entries },
         }));
       }
-    } catch {
-      // Keep cached timeline if detail fetch fails
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Unable to load incident timeline.');
     }
-  }, [user]);
+  }, [user, canAccessOperations]);
 
   // Automatically hydrate from live API on login / mount
   useEffect(() => {
-    if (user) {
+    if (user && canAccessOperations) {
       void refresh();
     }
-  }, [user, refresh]);
+  }, [user, canAccessOperations, refresh]);
 
   // Auto-fetch live incident timeline when selectedIncidentId changes
   useEffect(() => {
-    if (user && selectedIncidentId) {
+    if (user && canAccessOperations && selectedIncidentId) {
       void loadIncidentTimeline(selectedIncidentId);
     }
-  }, [user, selectedIncidentId, loadIncidentTimeline]);
+  }, [user, canAccessOperations, selectedIncidentId, loadIncidentTimeline]);
 
   // Subscribe to SignalR live updates to refresh state automatically
   useEffect(() => {
@@ -186,8 +182,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setApiError(null);
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Failed to create event on server.');
-      setState((current) => ({ ...current, events: [event, ...current.events] }));
-      setSelectedEventId(event.id);
     }
   }, []);
 
@@ -201,10 +195,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setApiError(null);
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Failed to update event triage status.');
-      setState((current) => ({
-        ...current,
-        events: current.events.map((event) => event.id === id ? { ...event, status: 'Triaged' } : event),
-      }));
     }
     setSelectedEventId(id);
   }, []);
@@ -217,15 +207,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const normalized = normalizeIncident(result.incident, stateRef.current.incidents);
       await refresh();
       setSelectedIncidentId(normalized.id);
-      setApiError(null);
       return normalized.id;
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Failed to escalate event.');
-      const existing = stateRef.current.incidents.find((entry) => entry.id === event.incidentId || entry.eventId === event.id);
-      if (existing) {
-        setSelectedIncidentId(existing.id);
-        return existing.id;
-      }
       return undefined;
     }
   }, [refresh]);
@@ -234,35 +218,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       await apiUpdateIncidentStatus(id, status);
       await Promise.all([refresh(), loadIncidentTimeline(id)]);
-      setApiError(null);
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Failed to update incident status.');
-      setState((current) => ({
-        ...current,
-        incidents: current.incidents.map((incident) => incident.id === id ? { ...incident, status, updatedAt: currentTime() } : incident),
-        timelines: {
-          ...current.timelines,
-          [id]: [...(current.timelines[id] ?? []), timelineItem(`Status changed to ${status}`, `Workflow updated by ${user?.fullName ?? 'an operations user'}.`, status === 'Resolved' ? 'success' : status === 'Mitigating' ? 'warning' : 'default')],
-        },
-      }));
     }
-  }, [refresh, loadIncidentTimeline, user?.fullName]);
+  }, [refresh, loadIncidentTimeline]);
 
   const addNote = useCallback(async (id: string, note: string) => {
     try {
       await apiAddIncidentNote(id, note);
       await loadIncidentTimeline(id);
-      setApiError(null);
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Failed to save investigation note.');
-      setState((current) => ({
-        ...current,
-        incidents: current.incidents.map((incident) => incident.id === id ? { ...incident, updatedAt: currentTime() } : incident),
-        timelines: {
-          ...current.timelines,
-          [id]: [...(current.timelines[id] ?? []), timelineItem('Investigation Note', note, 'default')],
-        },
-      }));
     }
   }, [loadIncidentTimeline]);
 
@@ -276,15 +242,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       await refresh();
       setSelectedIncidentId(created.id);
-      setApiError(null);
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Failed to create incident.');
-      setState((current) => ({
-        ...current,
-        incidents: [incident, ...current.incidents],
-        timelines: { ...current.timelines, [incident.id]: [timelineItem('Manual Incident Declared', 'Incident entered by an operations user.', 'warning')] },
-      }));
-      setSelectedIncidentId(incident.id);
     }
   }, [refresh]);
 

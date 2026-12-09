@@ -5,6 +5,14 @@ export const USER_ROLES = [
   'Delivery Partner',
 ] as const;
 
+export const SELF_SERVICE_REGISTRATION_ROLES = [
+  'Operations Manager',
+  'Operations User',
+  'Delivery Partner',
+] as const;
+
+export type RegistrationRole = (typeof SELF_SERVICE_REGISTRATION_ROLES)[number];
+
 export type UserRole = (typeof USER_ROLES)[number];
 export type CommonRegistrationField = 'firstName' | 'lastName' | 'username' | 'email' | 'phoneNumber' | 'password';
 
@@ -54,7 +62,7 @@ export interface RegisterPayload {
   email: string;
   phoneNumber: string;
   password: string;
-  role: UserRole;
+  role: RegistrationRole;
   employeeId?: string;
   department?: string;
   branchLocation?: string;

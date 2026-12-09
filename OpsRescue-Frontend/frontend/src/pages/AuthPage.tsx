@@ -6,12 +6,12 @@ import { apiGetRoleFields, ApiError } from '../services/api';
 import {
   DEFAULT_ROLE_FIELDS,
   ROLE_DASHBOARD_PATHS,
-  USER_ROLES,
+  SELF_SERVICE_REGISTRATION_ROLES,
   type CommonRegistrationField,
   type RegisterPayload,
+  type RegistrationRole,
   type RoleFieldKey,
   type RoleFieldsResponse,
-  type UserRole,
 } from '../types/auth';
 
 const commonFieldDetails: Record<CommonRegistrationField, { label: string; type: string; placeholder: string; autoComplete: string }> = {
@@ -40,7 +40,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [role, setRole] = useState<UserRole>('Operations Manager');
+  const [role, setRole] = useState<RegistrationRole>('Operations Manager');
   const [roleFields, setRoleFields] = useState<RoleFieldsResponse>(DEFAULT_ROLE_FIELDS);
   const registering = mode === 'register';
 
@@ -101,7 +101,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   );
 
   return (
-    <div className="auth-page">
+    <main className="auth-page">
       <section className="auth-brand-panel">
         <Link to="/login" className="auth-brand"><span className="brand-mark"><Activity size={19} strokeWidth={2.2} /></span><span><strong>OPSRESCUE</strong><small>OPERATIONS INTELLIGENCE</small></span></Link>
         <div className="auth-brand-message"><div className="eyebrow">ENTERPRISE OPERATIONS PLATFORM</div><h1>See the signal.<br /><span>Move with certainty.</span></h1><p>One operational view to detect exceptions, coordinate interventions, and protect every shipment.</p></div>
@@ -117,8 +117,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             {registering ? (
               <>
                 <label className="field-label">Register as
-                  <select className="auth-role-select" name="role" value={role} onChange={(event) => setRole(event.target.value as UserRole)}>
-                    {USER_ROLES.map((option) => <option key={option} value={option}>{option}</option>)}
+                  <select className="auth-role-select" name="role" value={role} onChange={(event) => setRole(event.target.value as RegistrationRole)}>
+                    {SELF_SERVICE_REGISTRATION_ROLES.map((option) => <option key={option} value={option}>{option}</option>)}
                   </select>
                 </label>
                 <div className="auth-registration-grid">
@@ -146,7 +146,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               </>
             )}
             {apiStatus === 'offline' && !error && (
-              <p className="form-error" role="alert">Backend API offline. Start the OpsRescue backend on https://localhost:7269.</p>
+              <p className="form-error" role="alert">Backend API offline. Check the configured API base URL and backend availability.</p>
             )}
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button button-primary auth-submit" type="submit" disabled={loading}>{loading ? 'Connecting…' : registering ? 'Create account' : 'Sign in'}<ArrowRight size={15} /></button>
@@ -156,6 +156,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <div className="auth-legal">OpsRescue — Real-Time Enterprise Operations Intelligence | Team Thread Titans.</div>
         </div>
       </section>
-    </div>
+    </main>
   );
 }

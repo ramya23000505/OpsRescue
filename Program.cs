@@ -13,7 +13,10 @@ using OpsRescue.Middleware;
 using OpsRescue.Models;
 using OpsRescue.Repository;
 using OpsRescue.Services;
+using OpsRescue.Services.AI;
+using OpsRescue.Services.Messaging;
 using System.Net;
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using System.Text;
 
@@ -87,6 +90,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidIssuer = jwtIssuer,
             ValidAudience = jwtAudience,
             IssuerSigningKeys = jwtValidationKeys,
+            NameClaimType = ClaimTypes.Name,
+            RoleClaimType = ClaimTypes.Role,
             ClockSkew = TimeSpan.Zero
         };
 
@@ -162,6 +167,20 @@ builder.Services.AddResponseCompression(options =>
     options.MimeTypes = Microsoft.AspNetCore.ResponseCompression.ResponseCompressionDefaults.MimeTypes
         .Concat(new[] { "application/json", "application/problem+json" });
 });
+var redisConnection = Environment.GetEnvironmentVariable("REDIS_CONNECTION")
+    ?? builder.Configuration.GetConnectionString("Redis");
+if (!string.IsNullOrWhiteSpace(redisConnection))
+{
+    builder.Services.AddStackExchangeRedisCache(options => options.Configuration = redisConnection);
+}
+else
+{
+    builder.Services.AddDistributedMemoryCache();
+}
+builder.Services.AddHttpClient("LlmAdvisory", client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<IRabbitMqEventPublisher, RabbitMqEventPublisher>();
+builder.Services.AddHostedService<RabbitMqConsumerHostedService>();
+builder.Services.AddScoped<ILlmAdvisoryService, LlmAdvisoryService>();
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(opt =>

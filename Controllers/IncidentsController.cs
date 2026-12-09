@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using OpsRescue.DTOs;
 using OpsRescue.Interface;
+using OpsRescue.Services.AI;
 
 namespace OpsRescue.Controllers
 {
@@ -12,10 +13,12 @@ namespace OpsRescue.Controllers
     public class IncidentsController : ControllerBase
     {
         private readonly IIncidentService _incidentService;
+        private readonly ILlmAdvisoryService _advisoryService;
 
-        public IncidentsController(IIncidentService incidentService)
+        public IncidentsController(IIncidentService incidentService, ILlmAdvisoryService advisoryService)
         {
             _incidentService = incidentService;
+            _advisoryService = advisoryService;
         }
 
         [HttpGet]
@@ -97,6 +100,17 @@ namespace OpsRescue.Controllers
             {
                 return BadRequest(new { message = ex.Message });
             }
+        }
+
+        [HttpPost("{id}/advisory-summary")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> AdvisorySummary(string id, CancellationToken cancellationToken)
+        {
+            var incident = await _incidentService.GetIncidentDetailsAsync(id);
+            if (incident == null) return NotFound(new { message = $"Incident '{id}' not found." });
+            var summary = await _advisoryService.CreateSummaryAsync(incident, cancellationToken);
+            return Ok(summary);
         }
     }
 }

@@ -17,13 +17,15 @@ export const ACCESS_DENIED_EVENT = 'opsrescue:access-denied';
 export const SIGNALR_REFRESH_EVENT = 'opsrescue:signalr-refresh';
 export type ApiConnectionStatus = 'idle' | 'checking' | 'connected' | 'offline';
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://localhost:7269/api').replace(/\/$/, '');
+export const DEMO_FALLBACK_ENABLED = import.meta.env.VITE_ENABLE_DEMO_FALLBACK === 'true';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL?.trim() || '/api').replace(/\/+$/, '');
 
 function hubUrl(path: string): string {
-    const apiRoot = API_BASE_URL.endsWith('/api')
-        ? API_BASE_URL.slice(0, -'/api'.length)
-        : API_BASE_URL;
-    return `${apiRoot}${path}` || path;
+    const apiUrl = new URL(API_BASE_URL, window.location.origin);
+    const apiPath = apiUrl.pathname.replace(/\/+$/, '');
+    const rootPath = apiPath.endsWith('/api') ? apiPath.slice(0, -'/api'.length) : apiPath;
+    const hubPath = path.startsWith('/') ? path : `/${path}`;
+    return `${apiUrl.origin}${rootPath}${hubPath}`;
 }
 
 export interface ApiResult<T> {
@@ -55,7 +57,7 @@ function readErrorMessage(body: unknown, status: number): string {
         }
     }
     if (status === 502 || status === 503 || status === 504 || (status === 500 && !body)) {
-        return 'Backend API offline or unreachable. Ensure the OpsRescue backend is running on https://localhost:7269.';
+        return 'Backend API offline or unreachable. Check the API base URL and reverse-proxy configuration.';
     }
     return `Request failed (${status}).`;
 }
@@ -78,7 +80,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}, authenticate
         });
     } catch {
         notifyApiStatus('offline');
-        throw new ApiError(0, 'Backend API offline. Check that the OpsRescue backend is running on https://localhost:7269.');
+        throw new ApiError(0, 'Backend API offline. Check the API base URL and ensure the backend is running.');
     }
 
     const responseText = await response.text();
@@ -96,7 +98,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}, authenticate
 
     if (isProxyOffline) {
         notifyApiStatus('offline');
-        throw new ApiError(response.status, 'Backend API offline or unreachable (proxy returned ' + response.status + '). Start the OpsRescue backend on https://localhost:7269.');
+        throw new ApiError(response.status, `Backend API offline or unreachable (proxy returned ${response.status}). Check the API base URL and reverse proxy.`);
     }
 
     notifyApiStatus('connected');
@@ -122,6 +124,7 @@ async function requestWithFallback<T>(path: string, fallback: T): Promise<ApiRes
         return { data: await requestJson<T>(path), source: 'api' };
     } catch (error) {
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) throw error;
+        if (!DEMO_FALLBACK_ENABLED) throw error;
         return {
             data: fallback,
             source: 'demo',
@@ -158,31 +161,34 @@ export const apiGetMe = () => requestJson<AuthResponse>('/Auth/me');
 export const apiGetRoleDashboard = (role: UserRole) => requestJson<unknown>(ROLE_DASHBOARD_ENDPOINTS[role]);
 
 export function normalizeIncident(raw: any, fallbackList: Incident[] = []): Incident {
-    const id = raw.id ?? raw.incidentId ?? '';
-    const fallback = fallbackList.find((item) => item.id === id);
+    if (!raw || typeof raw !== 'object') throw new ApiError(502, 'The incidents API returned an invalid incident record.');
+    const rawId = raw.id ?? raw.incidentId;
+    const fallback = typeof rawId === 'string' ? fallbackList.find((item) => item.id === rawId) : undefined;
+    const id = typeof rawId === 'string' && rawId.trim() ? rawId.trim() : fallback?.id;
+    if (!id) throw new ApiError(502, 'The incidents API returned a record without an incident ID.');
 
     return {
-        id: id || fallback?.id || 'INC-1001',
-        title: raw.title ?? raw.incidentType ?? fallback?.title ?? 'Operational Disruption',
-        shipmentId: raw.shipmentId ?? fallback?.shipmentId ?? (id ? `SHP-${id.replace(/\D/g, '') || '1042'}` : 'SHP-1042'),
-        route: raw.route ?? fallback?.route ?? 'National Highway Corridor',
-        severity: (raw.severity ?? fallback?.severity ?? 'P2 HIGH') as Incident['severity'],
-        status: (raw.status ?? fallback?.status ?? 'Active Triage') as IncidentStatus,
-        eventId: raw.eventId ?? fallback?.eventId ?? 'EVT-9401',
+        id,
+        title: raw.title ?? raw.incidentType ?? fallback?.title ?? `Incident ${id}`,
+        shipmentId: raw.shipmentId ?? fallback?.shipmentId ?? '—',
+        route: raw.route ?? fallback?.route ?? '—',
+        severity: (raw.severity ?? fallback?.severity ?? 'Unknown') as Incident['severity'],
+        status: (raw.status ?? fallback?.status ?? 'Unknown') as IncidentStatus,
+        eventId: raw.eventId ?? fallback?.eventId ?? '',
         type: raw.type ?? raw.incidentType ?? fallback?.type ?? 'Incident',
-        carrier: raw.carrier ?? fallback?.carrier ?? 'TransExpress Fleet',
-        driver: raw.driver ?? fallback?.driver ?? 'Assigned Driver',
-        vehicle: raw.vehicle ?? fallback?.vehicle ?? 'KA-01-HH-9912',
-        cargo: raw.cargo ?? fallback?.cargo ?? 'General cargo',
-        cargoValue: raw.cargoValueFormatted ?? raw.cargoValue ?? fallback?.cargoValue ?? '₹ 48.5 Lakhs',
-        contractualRisk: raw.liquidatedPenaltyFormatted ?? raw.contractualRisk ?? fallback?.contractualRisk ?? '₹ 1.35 Cr',
-        targetSla: raw.targetSla ?? fallback?.targetSla ?? '12:00 PM IST',
-        slaBuffer: raw.remainingSlaBufferFormatted ?? raw.slaBuffer ?? fallback?.slaBuffer ?? '38 mins',
+        carrier: raw.carrier ?? fallback?.carrier ?? '—',
+        driver: raw.driver ?? fallback?.driver ?? '—',
+        vehicle: raw.vehicle ?? fallback?.vehicle ?? '—',
+        cargo: raw.cargo ?? fallback?.cargo ?? '—',
+        cargoValue: raw.cargoValueFormatted ?? raw.cargoValue ?? fallback?.cargoValue ?? '—',
+        contractualRisk: raw.liquidatedPenaltyFormatted ?? raw.contractualRisk ?? fallback?.contractualRisk ?? '—',
+        targetSla: raw.targetSla ?? fallback?.targetSla ?? '—',
+        slaBuffer: raw.remainingSlaBufferFormatted ?? raw.slaBuffer ?? fallback?.slaBuffer ?? '—',
         createdAt: typeof raw.createdAt === 'string'
             ? (raw.createdAt.includes('T') ? raw.createdAt.split('T')[1].slice(0, 5) : raw.createdAt)
-            : (fallback?.createdAt ?? '10:00 AM'),
+            : (fallback?.createdAt ?? '—'),
         updatedAt: raw.updatedAt,
-        rootCause: raw.rootCause ?? fallback?.rootCause ?? 'Initial investigation under review.',
+        rootCause: raw.rootCause ?? fallback?.rootCause ?? 'No root-cause details supplied by the API.',
     };
 }
 
@@ -286,7 +292,10 @@ export const apiGetIncidents = async (fallback: Incident[]): Promise<ApiResult<I
         const normalized = result.data.map((item) => normalizeIncident(item, fallback));
         return { data: normalized, source: result.source, errorMessage: result.errorMessage };
     }
-    return { data: fallback, source: 'demo', errorMessage: result.errorMessage };
+    if (DEMO_FALLBACK_ENABLED) {
+        return { data: fallback, source: 'demo', errorMessage: result.errorMessage ?? 'The API returned an invalid incidents response.' };
+    }
+    throw new ApiError(502, 'The incidents API returned an invalid response; expected an array.');
 };
 
 export const apiGetIncidentDetail = (incidentId: string) =>
@@ -348,8 +357,60 @@ export const apiDispatchExecution = (payload: {
     vehicleId?: string;
     actionNotes?: string;
 }) => requestJson<any>('/execution/dispatch', { method: 'POST', body: JSON.stringify(payload) });
-export const apiGetTrustScore = (incidentId: string) =>
-    requestJson<any>(`/trustscore/${encodeURIComponent(incidentId)}`);
+export interface LiveMapRecoveryUnit {
+    executionId: string;
+    strategyName: string;
+    assignedPartner: string;
+    vehicleId: string;
+    currentLocation: string;
+    status: string;
+    etaFormatted: string;
+    coords: [number, number];
+}
+
+export interface LiveMapDelivery {
+    incidentId: string;
+    shipmentId: string;
+    title: string;
+    routeLabel: string;
+    originName: string;
+    destinationName: string;
+    severity: string;
+    status: string;
+    isCritical: boolean;
+    remainingSlaBufferMinutes: number;
+    slaBufferFormatted: string;
+    revenueAtRiskFormatted: string;
+    vehicleId: string;
+    carrier: string;
+    temperatureStatus: string;
+    progressPercent: number;
+    originCoords: [number, number];
+    destinationCoords: [number, number];
+    currentCoords: [number, number];
+    routeCoordinates: [number, number][];
+    activeRecovery: LiveMapRecoveryUnit | null;
+}
+
+export interface LiveDeliveryMapResponse {
+    totalTracked: number;
+    criticalCount: number;
+    inRecoveryCount: number;
+    syncedAt: string;
+    deliveries: LiveMapDelivery[];
+}
+
+export const apiGetLiveDeliveryMap = () =>
+    requestJson<LiveDeliveryMapResponse>('/controltower/live-map');
+
+export const apiGetTrustScore = async (incidentId: string): Promise<any | null> => {
+    try {
+        return await requestJson<any>(`/trustscore/${encodeURIComponent(incidentId)}`);
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+    }
+};
 export const apiGetTrustScoreSummary = () =>
     requestJson<any>('/trustscore/summary');
 

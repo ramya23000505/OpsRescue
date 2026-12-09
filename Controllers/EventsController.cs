@@ -8,6 +8,7 @@ using OpsRescue.DTOs;
 using OpsRescue.Hubs;
 using OpsRescue.Interface;
 using OpsRescue.Models;
+using OpsRescue.Services.Messaging;
 
 namespace OpsRescue.Controllers
 {
@@ -19,15 +20,18 @@ namespace OpsRescue.Controllers
         private readonly IHubContext<IncidentHub> _hubContext;
         private readonly AppDbContext _context;
         private readonly IIncidentService _incidentService;
+        private readonly IRabbitMqEventPublisher _eventPublisher;
 
         public EventsController(
             IHubContext<IncidentHub> hubContext,
             AppDbContext context,
-            IIncidentService incidentService)
+            IIncidentService incidentService,
+            IRabbitMqEventPublisher eventPublisher)
         {
             _hubContext = hubContext;
             _context = context;
             _incidentService = incidentService;
+            _eventPublisher = eventPublisher;
         }
 
         [HttpGet]
@@ -210,6 +214,7 @@ namespace OpsRescue.Controllers
             try
             {
                 await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("NewDisruptionDetected", payload);
+                await _eventPublisher.PublishAsync("disruption.detected", payload);
             }
             catch
             {

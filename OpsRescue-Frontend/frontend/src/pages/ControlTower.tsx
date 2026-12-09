@@ -82,7 +82,7 @@ export function ControlTower() {
   return (
     <div className="page-stack">
       <PageHeading eyebrow="MODULE 08 / LIVE OPERATIONS" title="Control Tower" description="Real-time visibility across shipments, exceptions, and active recovery workflows."
-        actions={<><select className="control-select period-select" value={period} onChange={(event) => setPeriod(event.target.value)} aria-label="Reporting period"><option>Last 24 Hours</option><option>Last 7 Days</option><option>Last 30 Days</option></select><button className="button button-secondary" onClick={() => void handleRefresh()} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''} />{refreshing ? 'Refreshing' : refreshed ? 'Updated' : 'Refresh'}</button><button className="button button-primary" onClick={exportReport}><ArrowDownToLine size={15} />Export Report</button></>} />
+        actions={<><select className="control-select period-select" value={period} onChange={(event) => setPeriod(event.target.value)} aria-label="Reporting period"><option>Last 24 Hours</option><option>Last 7 Days</option><option>Last 30 Days</option></select><button className="button button-secondary" onClick={() => navigate('/live-map')}><MapPin size={15} />Live Map</button><button className="button button-secondary" onClick={() => void handleRefresh()} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : ''} />{refreshing ? 'Refreshing' : refreshed ? 'Updated' : 'Refresh'}</button><button className="button button-primary" onClick={exportReport}><ArrowDownToLine size={15} />Export Report</button></>} />
 
       <section className="kpi-grid" aria-label="Control Tower key metrics">
         <KpiCard label="ACTIVE INCIDENTS" value={String(activeIncidentCount).padStart(2, '0')} detail={controlTower ? `Exposure: ${controlTower.kpis.totalRevenueAtRiskFormatted}` : 'Live operational feed'} icon={Activity} tone="blue" />
@@ -144,7 +144,7 @@ export function ControlTower() {
               );
             })}
           </div>
-          <div className="card-footnote"><span><MapPin size={13} /> India network</span><span>{state.incidents.length} monitored corridors <ArrowRight size={13} /></span></div>
+          <div className="card-footnote"><span><MapPin size={13} /> India network</span><button className="text-button" onClick={() => navigate('/live-map')}>Open live map <ArrowRight size={13} /></button></div>
         </article>
 
         <article className="panel live-card sla-card">

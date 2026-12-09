@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+.git/
+node_modules/
+dist/
+OpsRescue-Frontend/frontend/node_modules/
+OpsRescue-Frontend/frontend/dist/
