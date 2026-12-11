@@ -16,6 +16,7 @@ Every result uses one of these labels:
 - **Frontend npm:** Not executed (reason: `npm ci` was attempted in a clean copy without `node_modules`, but PowerShell rejected the npm process under the local execution policy before npm started).
 - **Docker fallback:** Not executed (reason: the Docker SDK fallback requires approval for the exact `docker run` command documented in `DEFECT_LOG.md`).
 - **Authenticated role flows:** Not executed (reason: `E2E_<ROLE>_EMAIL` and `E2E_<ROLE>_PASSWORD` are not present).
+- **User-run xUnit suite:** Executed-Pass (user-run, local). Total 8, succeeded 8, failed 0, skipped 0. The six existing cases are two tests in `AuthenticationAndIncidentTests` plus four `PolicyServiceTests` theory cases. The two new cases are both facts in `DetectionRuleServiceTests`.
 
 ## Review-area matrix
 
@@ -25,7 +26,7 @@ Every result uses one of these labels:
 | QA-02 | RBAC routes and roles | Anonymous denial and role-specific route policy | Executed-Pass for source inspection; runtime role matrix not executed (credentials absent) |
 | QA-03 | Control Tower and SignalR | Hub authentication, group routing, event broadcast | Not executed (reason: app host and broker are unavailable) |
 | QA-04 | Live Delivery Map | API loading, UTC rendering, missing coordinate handling | Not executed (reason: frontend check blocked by npm policy) |
-| QA-05 | Events and detection rules | Rule match precedence, paused-rule fallback, event persistence | Not executed (reason: new xUnit source could not compile; the pre-existing test binary does not contain these tests) |
+| QA-05 | Events and detection rules | Rule match precedence, paused-rule fallback, event persistence | Executed-Pass (user-run, local) — both new detection-rule tests are included in the 8-test run |
 | QA-06 | Incident management | Required fields, event/incident pairing, idempotent escalation | Not executed (reason: service integration test requires successful restore) |
 | QA-07 | Impact analysis and blast radius | Counts, graph links, exposure dossier consistency | Not executed (reason: service integration test requires successful restore) |
 | QA-08 | SLA risk analysis | Severity thresholds, trend points, buffer calculations | Not executed (reason: service integration test requires successful restore) |
