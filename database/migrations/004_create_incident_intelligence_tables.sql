@@ -1,5 +1,6 @@
 -- database/migrations/004_create_incident_intelligence_tables.sql
 -- Description: Creates normalized tables for Impact, Simulation, and SLA Risk modules
+USE `opsrescue`;
 SET NAMES utf8mb4;
 
 -- 1. Base Incidents Table

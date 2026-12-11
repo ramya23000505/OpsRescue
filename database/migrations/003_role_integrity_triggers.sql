@@ -1,5 +1,10 @@
 -- database/migrations/003_role_integrity_triggers.sql
 -- Description: Ensures profile records match the exact user.role assigned
+USE authpractice;
+
+-- database/migrations/003_role_integrity_triggers.sql
+-- Description: Ensures profile records match the exact user.role assigned
+USE `opsrescue`;
 
 DELIMITER $$
 

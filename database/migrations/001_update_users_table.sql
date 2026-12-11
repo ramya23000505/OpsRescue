@@ -1,5 +1,9 @@
 -- database/migrations/001_update_users_table.sql
 -- Description: Non-destructive addition of role-based registration columns to `users`
+CREATE DATABASE IF NOT EXISTS `opsrescue`
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+USE `opsrescue`;
 SET NAMES utf8mb4;
 
 -- 1. Ensure required columns exist

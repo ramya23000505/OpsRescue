@@ -1,5 +1,6 @@
 -- database/migrations/002_create_profile_tables.sql
 -- Description: Creates 1-to-1 profile tables with foreign key cascades and unique constraints
+USE `opsrescue`;
 SET NAMES utf8mb4;
 
 -- 1. Operations Manager Profile Table

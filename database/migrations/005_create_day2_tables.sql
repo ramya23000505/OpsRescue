@@ -1,6 +1,7 @@
 -- database/migrations/005_create_day2_tables.sql
 -- Description: Creates tables for Incident Timelines, Module 6 Recovery Execution,
 --              Module 5 Manager Approval Logs, and Module 9 Trust Score
+USE `opsrescue`;
 SET NAMES utf8mb4;
 
 -- 1. Incident Timeline Events (Module 7: Timeline & History Modal)
