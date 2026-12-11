@@ -30,6 +30,7 @@ namespace OpsRescue.DTOs
         public string Cargo { get; set; } = string.Empty;
         public string ContractualRisk => LiquidatedPenaltyFormatted;
         public string EventId { get; set; } = string.Empty;
+        public string? OriginEventId { get; set; }
         public string Type => IncidentType;
     }
 

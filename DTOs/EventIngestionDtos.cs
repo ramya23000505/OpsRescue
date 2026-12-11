@@ -36,6 +36,7 @@ namespace OpsRescue.DTOs
     {
         public string Id { get; set; } = string.Empty;
         public string Time { get; set; } = string.Empty;
+        public DateTime Timestamp { get; set; }
         public string Title { get; set; } = string.Empty;
         public string ShipmentId { get; set; } = string.Empty;
         public string Cargo { get; set; } = string.Empty;

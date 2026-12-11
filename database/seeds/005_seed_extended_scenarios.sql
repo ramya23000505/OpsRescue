@@ -3,7 +3,7 @@ USE opsrescue;
 SET NAMES utf8mb4;
 
 -- 1. INCIDENTS
-INSERT INTO `incidents`
+INSERT IGNORE INTO `incidents`
 (`incident_id`,`incident_type`,`root_cause`,`severity`,`propagation_model`,`status`,`cargo_value`,`liquidated_penalty`,`remaining_sla_buffer_minutes`)
 VALUES
 ('INC-1006','Port Congestion / Customs Hold','Container yard saturation and vessel berth delay at Chennai Port Gate 4; imported ECU modules held in CFS queue','HIGH P2','Active Causal Graph','Investigating',6200000.00,420000.00,180),
@@ -18,13 +18,13 @@ VALUES
 ('INC-1015','Rail Handoff Delay / ICD Dwell','Rake arrival delayed 7h at Tughlakabad ICD; container destuffing slot lost','MEDIUM P3','Active Causal Graph','Pending Approval',7700000.00,340000.00,320);
 
 -- 2. BLAST RADIUS
-INSERT INTO `impact_blast_radiuses` (`incident_id`,`root_incidents`,`shipments`,`purchase_orders`,`consignees`)
+INSERT IGNORE INTO `impact_blast_radiuses` (`incident_id`,`root_incidents`,`shipments`,`purchase_orders`,`consignees`)
 VALUES
 ('INC-1006',1,4,3,2),('INC-1007',1,3,3,3),('INC-1008',1,1,1,1),('INC-1009',1,1,2,2),('INC-1010',1,2,2,2),
 ('INC-1011',1,5,6,5),('INC-1012',1,2,3,3),('INC-1013',1,6,5,4),('INC-1014',1,1,1,1),('INC-1015',1,2,2,2);
 
 -- 3. EXPOSURE DOSSIERS
-INSERT INTO `impact_exposure_dossiers`
+INSERT IGNORE INTO `impact_exposure_dossiers`
 (`incident_id`,`entity_id`,`entity_name`,`tier`,`risk_level`,`location`,`po_reference`,`value_at_risk`,`buffer_remaining_minutes`,`sla_penalty_rate`,`clinical_or_business_impact`,`assigned_carrier`,`cargo_details`)
 VALUES
 ('INC-1006','CONS-ASHOK-HOSUR','Ashok Leyland Hosur Plant 2','Tier-1 Strategic Plant','HIGH RISK','SIPCOT Industrial Area, Hosur','PO-44101',3600000.00,180,'₹ 30,000 / hour','Engine control unit shortage may idle the BS-VI chassis line after the next shift change.','SeaLink Haulage (TN-04-CH-2210)','Imported ECU Modules'),
@@ -43,7 +43,7 @@ VALUES
 ('INC-1015','CONS-MARUTI-GGN','Maruti Suzuki Manesar Plant','Tier-1 Strategic Plant','MEDIUM','Manesar, Gurugram','PO-31501',4900000.00,320,'₹ 20,000 / hour','Imported die inserts delayed; tooling schedule has 5h 20m slack.','RailLink ICD (DL-01-RK-77)','Imported Tooling Die Inserts');
 
 -- 4. GRAPH NODES
-INSERT INTO `impact_graph_nodes` (`incident_id`,`node_id`,`label`,`tier_level`,`node_type`,`status`,`subtitle`,`attributes_json`)
+INSERT IGNORE INTO `impact_graph_nodes` (`incident_id`,`node_id`,`label`,`tier_level`,`node_type`,`status`,`subtitle`,`attributes_json`)
 VALUES
 ('INC-1006','INC-1006','INC-1006',0,'IncidentOrigin','HIGH DELAY','Chennai Port Gate 4 congestion','{"Location":"Chennai Port Gate 4","Severity":"High P2"}'),
 ('INC-1006','SHP-1106','SHP-1106 (ECU Modules)',1,'DirectDisruption','Held in CFS (+5h)','Container MSKU-884102','{"Container":"MSKU-884102","Carrier":"TN-04-CH-2210"}'),
@@ -61,7 +61,7 @@ VALUES
 ('INC-1007','CONS-RELIANCE-VJA','Reliance Retail DC',3,'EndConsignee','Replenishment Delay','Tier 2 · Commercial Account','{"Campus":"Gannavaram Logistics Park"}');
 
 -- 5. GRAPH EDGES
-INSERT INTO `impact_graph_edges` (`incident_id`,`from_node`,`to_node`,`relationship`,`label`,`severity`)
+INSERT IGNORE INTO `impact_graph_edges` (`incident_id`,`from_node`,`to_node`,`relationship`,`label`,`severity`)
 VALUES
 ('INC-1006','INC-1006','SHP-1106','Triggers','GATE CONGESTION','High'),
 ('INC-1006','INC-1006','FAC-CHN-CFS','Feeds','YARD SATURATION','Warning'),
@@ -77,7 +77,7 @@ VALUES
 ('INC-1007','PO-33210','CONS-RELIANCE-VJA','DeliversTo','DC REPLENISH','High');
 
 -- 6. SIMULATIONS
-INSERT INTO `incident_simulations`
+INSERT IGNORE INTO `incident_simulations`
 (`incident_id`,`shipment_id`,`recommended_strategy_id`,`recommendation_summary`,`key_tradeoff_finding`,`why_recommended`,`why_rejected_alternatives`)
 VALUES
 ('INC-1006','SHP-1106','STRAT-01','Priority gate slot with Customs pre-clearance moves the container through CFS in 90 minutes.','Strategy 1 costs ₹ 18,000 and avoids ₹ 4.2 Lakh line-idle penalties.','Fastest release with no cargo handling.','Standard queue breaches the Hosur shift change.'),
@@ -92,7 +92,7 @@ VALUES
 ('INC-1015','SHP-1115','STRAT-01','Request a priority destuffing slot at ICD and use road haul for the final leg.','Strategy 1 costs ₹ 15,000 and avoids a ₹ 3.4 Lakh penalty.','Recovers the tooling schedule slack.','Waiting for the next slot loses a full day.');
 
 -- 7. SIMULATION STRATEGIES
-INSERT INTO `simulation_strategies`
+INSERT IGNORE INTO `simulation_strategies`
 (`incident_id`,`strategy_id`,`strategy_number`,`title`,`category_tag`,`description`,`is_recommended`,`recommendation_badge`,`predicted_delivery_time`,`delivery_margin`,`estimated_outlay`,`outlay_breakdown`,`expected_sla_outcome`,`sla_success_probability`,`liquidated_damages_impact`,`is_damages_avoided`,`operational_protocol`,`identified_constraints`,`operational_governance`,`required_approval_tier`,`governance_alert`)
 VALUES
 ('INC-1006','STRAT-01',1,'Priority Gate Slot + Pre-Clearance','Optimized','Book expedited gate-out with pre-filed bill of entry.',TRUE,'RECOMMENDED STRATEGY','04:10 PM IST','-35m Margin',18000.00,'Priority Fee',  '100% On-Time Preserved',91.00,420000.00,TRUE,'Submit pre-cleared documents to the Customs desk and book slot GO-4.',NULL,'Within Tier 1 authority.','Tier 1',NULL),
@@ -117,7 +117,7 @@ VALUES
 ('INC-1015','STRAT-02',2,'Next Standard Slot','Continuation','Wait for next scheduled slot.',FALSE,NULL,'11:00 AM IST (+1d)','+14h Breach',0.00,'Zero Outlay','Tooling Delay',35.00,340000.00,FALSE,'Container waits.','Loses a full production day.',NULL,'Tier 1',NULL);
 
 -- 8. SLA RISK ASSESSMENTS
-INSERT INTO `sla_risk_assessments`
+INSERT IGNORE INTO `sla_risk_assessments`
 (`incident_id`,`shipment_id`,`route`,`severity`,`breach_probability`,`risk_tier`,`risk_baseline_delta`,`time_to_sla_breach_minutes`,`hard_breach_threshold_time`,`projected_delay`,`committed_sla_window`,`financial_exposure`,`financial_exposure_type`,`remaining_buffer_badge`)
 VALUES
 ('INC-1006','SHP-1106','Chennai Port → Hosur · NH-48','HIGH P2',61.00,'High Risk','+12.0% vs baseline',180,'05:00 PM IST','+3h 10m','05:00 PM IST',420000.00,'Auto-line idle penalty','Remaining Buffer: 3h'),
@@ -132,7 +132,7 @@ VALUES
 ('INC-1015','SHP-1115','Tughlakabad ICD → Manesar','MEDIUM P3',34.00,'Moderate Risk','+4.0% vs baseline',320,'10:00 PM IST','+7h 00m','10:00 PM IST',340000.00,'Tooling schedule penalty','Remaining Buffer: 5h 20m');
 
 -- 9. SLA TREND POINTS (INC-1006, INC-1007)
-INSERT INTO `sla_trend_points` (`incident_id`,`sort_order`,`time_label`,`normal_transit_probability`,`breach_curve_probability`,`is_current_point`,`is_hard_breach_threshold`)
+INSERT IGNORE INTO `sla_trend_points` (`incident_id`,`sort_order`,`time_label`,`normal_transit_probability`,`breach_curve_probability`,`is_current_point`,`is_hard_breach_threshold`)
 VALUES
 ('INC-1006',1,'09:00',5.00,5.00,FALSE,FALSE),('INC-1006',2,'10:30',6.00,18.00,FALSE,FALSE),('INC-1006',3,'12:00 (NOW)',7.50,61.00,TRUE,FALSE),
 ('INC-1006',4,'13:30',8.50,82.00,FALSE,FALSE),('INC-1006',5,'15:00',9.00,95.00,FALSE,FALSE),('INC-1006',6,'17:00',10.00,100.00,FALSE,TRUE),
@@ -140,7 +140,7 @@ VALUES
 ('INC-1007',4,'11:00 (NOW)',7.00,87.00,TRUE,FALSE),('INC-1007',5,'12:30',9.00,96.00,FALSE,FALSE),('INC-1007',6,'14:00',10.00,100.00,FALSE,TRUE);
 
 -- 10. CONTRIBUTING FACTORS
-INSERT INTO `sla_contributing_factors` (`incident_id`,`sort_order`,`factor_name`,`severity_badge`,`contribution_percentage`,`description`,`key_metrics_json`)
+INSERT IGNORE INTO `sla_contributing_factors` (`incident_id`,`sort_order`,`factor_name`,`severity_badge`,`contribution_percentage`,`description`,`key_metrics_json`)
 VALUES
 ('INC-1006',1,'Port Gate Congestion','High · 55% Contributor',55,'Berth delay causing 46-container yard queue.','{"Queue":"46 containers","Wait":"5h 10m","Delay Impact":"+3h delay"}'),
 ('INC-1006',2,'Customs Examination Hold','Medium · 30% Contributor',30,'Random examination flag on bill of entry.','{"Hold Type":"RMS Exam","Delay Impact":"+1h 40m"}'),
@@ -156,7 +156,7 @@ VALUES
 ('INC-1012',3,'Transfer Equipment Wait','Medium · 12% Contributor',12,'Insulated pallet covers delayed.','{"Wait":"15 min","Delay Impact":"+10m"}');
 
 -- 11. SHIPMENT CONTEXTS
-INSERT INTO `sla_shipment_contexts` (`incident_id`,`consignee`,`master_sla`,`criticality`,`temperature_status`,`assigned_vehicle`)
+INSERT IGNORE INTO `sla_shipment_contexts` (`incident_id`,`consignee`,`master_sla`,`criticality`,`temperature_status`,`assigned_vehicle`)
 VALUES
 ('INC-1006','Ashok Leyland Hosur Plant 2','JIT Automotive Supply SLA','Production Critical Electronics','Ambient Normal','TN-04-CH-2210 (Container Trailer)'),
 ('INC-1007','Ramesh Hospitals Vijayawada','Tier 1 Hospital Supply SLA','Critical Dialysis Supplies','Ambient Normal','AP-39-TV-540 (Closed Body Truck)'),
@@ -185,7 +185,7 @@ VALUES
 ('EVT-9412','10:20 AM','Rail Rake Arrival Delay','SHP-1115','Tooling Die Inserts','2 Containers','Tughlakabad ICD → Manesar','P3 MEDIUM','Pending Approval','Rail Tracking Feed','DWELL-04','INC-1015');
 
 -- 13. TIMELINE EVENTS
-INSERT INTO `incident_timeline_events` (`incident_id`,`event_time`,`stage`,`title`,`description`,`severity_badge`,`source`)
+INSERT IGNORE INTO `incident_timeline_events` (`incident_id`,`event_time`,`stage`,`title`,`description`,`severity_badge`,`source`)
 VALUES
 ('INC-1006','2026-12-10 11:55:00','Event Ingestion','Port Gate Congestion Detected','Port community system shows a 46-container queue at Gate 4.','HIGH P2','Port Community System'),
 ('INC-1006','2026-12-10 12:02:00','SLA Risk Assessment','Breach Probability 61%','Remaining buffer 3h; exposure ₹ 4.2 Lakh.','HIGH P2','SLA Risk Engine'),
@@ -201,7 +201,7 @@ VALUES
 ('INC-1013','2026-12-10 10:45:00','Exception Detection','Strike Blockade at Hosur','Truck unions halted inter-state movement.','HIGH P2','Event Correlator');
 
 -- 14. RECOVERY EXECUTIONS
-INSERT INTO `recovery_executions`
+INSERT IGNORE INTO `recovery_executions`
 (`execution_id`,`incident_id`,`strategy_id`,`strategy_name`,`dispatched_at`,`estimated_rendezvous_at`,`status`,`assigned_partner`,`vehicle_id`,`current_location`,`action_notes`)
 VALUES
 ('EXEC-903','INC-1006','STRAT-01','Priority Gate Slot + Pre-Clearance','2026-12-10 12:10:00','2026-12-10 13:40:00','Dispatched','SeaLink Haulage','TN-04-CH-2210','Chennai Port Gate 4','Pre-cleared documents submitted.'),
@@ -216,7 +216,7 @@ VALUES
 ('EXEC-912','INC-1015','STRAT-01','Priority Destuffing + Road Haul','2026-12-10 12:20:00','2026-12-10 18:00:00','Awaiting Approval','RailLink ICD','DL-01-RK-77','Tughlakabad ICD','Pending slot confirmation.');
 
 -- 15. APPROVAL LOGS
-INSERT INTO `manager_approval_logs` (`incident_id`,`strategy_id`,`strategy_name`,`approved_by`,`approved_at`,`approval_tier`,`notes`)
+INSERT IGNORE INTO `manager_approval_logs` (`incident_id`,`strategy_id`,`strategy_name`,`approved_by`,`approved_at`,`approval_tier`,`notes`)
 VALUES
 ('INC-1006','STRAT-01','Priority Gate Slot + Pre-Clearance','Alex Mercer','2026-12-10 12:08:00','Tier 1 Auto-Approved','Within petty expedite limit.'),
 ('INC-1007','STRAT-01','SH-37 Detour via Nellore-Kavali','Alex Mercer','2026-12-10 11:57:00','Tier 1 Auto-Approved','Medical supply continuity.'),
@@ -230,7 +230,7 @@ VALUES
 ('INC-1015','STRAT-01','Priority Destuffing + Road Haul','Alex Mercer','2026-12-10 12:18:00','Tier 1 Auto-Approved','Within slot-fee limit.');
 
 -- 16. TRUST SCORES
-INSERT INTO `accountability_trust_scores`
+INSERT IGNORE INTO `accountability_trust_scores`
 (`incident_id`,`recovery_strategy_id`,`predicted_recovery_time_mins`,`actual_recovery_time_mins`,`trust_score_pct`,`prediction_accuracy_grade`,`variance_reason`,`evaluated_at`)
 VALUES
 ('INC-1006','STRAT-01',90,104,88.50,'Moderate Confidence (Grade B)','Gate slot delayed 14 minutes by yard queue.','2026-12-10 14:10:00'),

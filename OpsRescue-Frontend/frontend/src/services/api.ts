@@ -1,5 +1,5 @@
 import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
-import type { EventRecord, Incident, IncidentStatus, TimelineEntry } from '../types';
+import type { DetectionRule, EventRecord, Incident, IncidentStatus, TimelineEntry } from '../types';
 import {
     DEFAULT_ROLE_FIELDS,
     ROLE_DASHBOARD_ENDPOINTS,
@@ -175,6 +175,7 @@ export function normalizeIncident(raw: any, fallbackList: Incident[] = []): Inci
         severity: (raw.severity ?? fallback?.severity ?? 'Unknown') as Incident['severity'],
         status: (raw.status ?? fallback?.status ?? 'Unknown') as IncidentStatus,
         eventId: raw.eventId ?? fallback?.eventId ?? '',
+        originEventId: raw.originEventId ?? raw.eventId ?? fallback?.originEventId,
         type: raw.type ?? raw.incidentType ?? fallback?.type ?? 'Incident',
         carrier: raw.carrier ?? fallback?.carrier ?? '—',
         driver: raw.driver ?? fallback?.driver ?? '—',
@@ -185,7 +186,7 @@ export function normalizeIncident(raw: any, fallbackList: Incident[] = []): Inci
         targetSla: raw.targetSla ?? fallback?.targetSla ?? '—',
         slaBuffer: raw.remainingSlaBufferFormatted ?? raw.slaBuffer ?? fallback?.slaBuffer ?? '—',
         createdAt: typeof raw.createdAt === 'string'
-            ? (raw.createdAt.includes('T') ? raw.createdAt.split('T')[1].slice(0, 5) : raw.createdAt)
+            ? raw.createdAt
             : (fallback?.createdAt ?? '—'),
         updatedAt: raw.updatedAt,
         rootCause: raw.rootCause ?? fallback?.rootCause ?? 'No root-cause details supplied by the API.',
@@ -285,6 +286,13 @@ export const apiTriageEvent = (eventId: string) =>
     requestJson<EventRecord>(`/events/${encodeURIComponent(eventId)}/triage`, { method: 'PATCH' });
 export const apiEscalateEvent = (eventId: string) =>
     requestJson<{ eventRecord: EventRecord; incident: unknown }>(`/events/${encodeURIComponent(eventId)}/escalate`, { method: 'POST' });
+export const apiGetDetectionRules = () => requestJson<DetectionRule[]>('/events/rules');
+export const apiToggleDetectionRule = (ruleCode: string) =>
+    requestJson<DetectionRule>(`/events/rules/${encodeURIComponent(ruleCode)}/toggle`, { method: 'PUT' });
+export const apiUpdateDetectionRule = (ruleCode: string, payload: Pick<DetectionRule, 'thresholdLabel' | 'keywordsCsv' | 'defaultSeverity'>) =>
+    requestJson<DetectionRule>(`/events/rules/${encodeURIComponent(ruleCode)}`, { method: 'PUT', body: JSON.stringify(payload) });
+export const apiCreateDetectionRule = (payload: Omit<DetectionRule, 'id' | 'updatedAt'>) =>
+    requestJson<DetectionRule>('/events/rules', { method: 'POST', body: JSON.stringify(payload) });
 
 export const apiGetIncidents = async (fallback: Incident[]): Promise<ApiResult<Incident[]>> => {
     const result = await requestWithFallback<any[]>('/incidents', fallback);
@@ -440,6 +448,7 @@ export function connectControlTowerHub(): () => void {
         connection.on('IncidentStatusChanged', (payload) => notifyRefresh('IncidentStatusChanged', payload));
         connection.on('IncidentNoteAdded', (payload) => notifyRefresh('IncidentNoteAdded', payload));
         connection.on('ExecutionDispatched', (payload) => notifyRefresh('ExecutionDispatched', payload));
+        connection.on('DetectionRulesUpdated', (payload) => notifyRefresh('DetectionRulesUpdated', payload));
 
         void connection.start().then(markConnected).catch(() => undefined);
     } catch {

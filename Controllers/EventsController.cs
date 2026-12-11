@@ -8,6 +8,7 @@ using OpsRescue.DTOs;
 using OpsRescue.Hubs;
 using OpsRescue.Interface;
 using OpsRescue.Models;
+using OpsRescue.Services;
 using OpsRescue.Services.Messaging;
 
 namespace OpsRescue.Controllers
@@ -21,17 +22,82 @@ namespace OpsRescue.Controllers
         private readonly AppDbContext _context;
         private readonly IIncidentService _incidentService;
         private readonly IRabbitMqEventPublisher _eventPublisher;
+        private readonly IDetectionRuleService _ruleService;
 
         public EventsController(
             IHubContext<IncidentHub> hubContext,
             AppDbContext context,
             IIncidentService incidentService,
-            IRabbitMqEventPublisher eventPublisher)
+            IRabbitMqEventPublisher eventPublisher,
+            IDetectionRuleService ruleService)
         {
             _hubContext = hubContext;
             _context = context;
             _incidentService = incidentService;
             _eventPublisher = eventPublisher;
+            _ruleService = ruleService;
+        }
+
+        [HttpGet("rules")]
+        public async Task<IActionResult> GetRules(CancellationToken cancellationToken)
+        {
+            var rules = await _ruleService.GetAllAsync(cancellationToken);
+            return Ok(rules.Select(MapRule).ToList());
+        }
+
+        [HttpPut("rules/{ruleCode}/toggle")]
+        public async Task<IActionResult> ToggleRule(string ruleCode, CancellationToken cancellationToken)
+        {
+            var normalizedCode = ruleCode.Trim().ToUpperInvariant();
+            var rule = await _context.DetectionRules.FirstOrDefaultAsync(item => item.RuleCode == normalizedCode, cancellationToken);
+            if (rule is null) return NotFound(new { message = $"Detection rule '{ruleCode}' was not found." });
+            rule.IsActive = !rule.IsActive;
+            rule.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync(cancellationToken);
+            await BroadcastRulesAsync(cancellationToken);
+            return Ok(MapRule(rule));
+        }
+
+        [HttpPut("rules/{ruleCode}")]
+        public async Task<IActionResult> UpdateRule(string ruleCode, [FromBody] UpdateDetectionRuleRequestDto dto, CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            var normalizedCode = ruleCode.Trim().ToUpperInvariant();
+            var rule = await _context.DetectionRules.FirstOrDefaultAsync(item => item.RuleCode == normalizedCode, cancellationToken);
+            if (rule is null) return NotFound(new { message = $"Detection rule '{ruleCode}' was not found." });
+            rule.ThresholdLabel = dto.ThresholdLabel.Trim();
+            rule.KeywordsCsv = dto.KeywordsCsv.Trim();
+            rule.DefaultSeverity = dto.DefaultSeverity.Trim().ToUpperInvariant();
+            rule.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync(cancellationToken);
+            await BroadcastRulesAsync(cancellationToken);
+            return Ok(MapRule(rule));
+        }
+
+        [HttpPost("rules")]
+        public async Task<IActionResult> CreateRule([FromBody] CreateDetectionRuleRequestDto dto, CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            var code = dto.RuleCode.Trim().ToUpperInvariant();
+            if (await _context.DetectionRules.AnyAsync(item => item.RuleCode == code, cancellationToken))
+                return Conflict(new { message = $"Detection rule '{code}' already exists." });
+
+            var rule = new DetectionRule
+            {
+                RuleCode = code,
+                Name = dto.Name.Trim(),
+                Description = dto.Description.Trim(),
+                Scope = dto.Scope.Trim(),
+                ThresholdLabel = dto.ThresholdLabel.Trim(),
+                KeywordsCsv = dto.KeywordsCsv.Trim(),
+                DefaultSeverity = dto.DefaultSeverity.Trim().ToUpperInvariant(),
+                IsActive = dto.IsActive,
+                UpdatedAt = DateTime.UtcNow
+            };
+            _context.DetectionRules.Add(rule);
+            await _context.SaveChangesAsync(cancellationToken);
+            await BroadcastRulesAsync(cancellationToken);
+            return Created($"/api/events/rules/{rule.RuleCode}", MapRule(rule));
         }
 
         [HttpGet]
@@ -58,6 +124,7 @@ namespace OpsRescue.Controllers
 
             var eventId = $"EVT-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
             var now = DateTime.UtcNow;
+            var ruleMatch = await _ruleService.EvaluateAsync(dto.Title, dto.Cargo, dto.Route, dto.Severity, HttpContext.RequestAborted);
 
             var entity = new OperationalEvent
             {
@@ -68,10 +135,10 @@ namespace OpsRescue.Controllers
                 Cargo = string.IsNullOrWhiteSpace(dto.Cargo) ? "General cargo" : dto.Cargo.Trim(),
                 Quantity = string.IsNullOrWhiteSpace(dto.Quantity) ? "—" : dto.Quantity.Trim(),
                 Route = dto.Route.Trim(),
-                Severity = string.IsNullOrWhiteSpace(dto.Severity) ? "P2 HIGH" : dto.Severity.Trim(),
+                Severity = ruleMatch?.Severity ?? (string.IsNullOrWhiteSpace(dto.Severity) ? "P2 HIGH" : dto.Severity.Trim()),
                 Status = "Pending Triage",
                 Origin = string.IsNullOrWhiteSpace(dto.Origin) ? "Manual Operations Entry" : dto.Origin.Trim(),
-                RuleCode = string.IsNullOrWhiteSpace(dto.Rule) ? "MANUAL" : dto.Rule.Trim(),
+                RuleCode = ruleMatch?.RuleCode ?? (string.IsNullOrWhiteSpace(dto.Rule) ? "MANUAL" : dto.Rule.Trim()),
                 CreatedAt = now
             };
 
@@ -163,6 +230,7 @@ namespace OpsRescue.Controllers
             var eventId = $"EVT-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
             var now = DateTime.UtcNow;
             var actor = User.FindFirstValue(ClaimTypes.Name) ?? "Telemetry Rule Engine";
+            var ruleMatch = await _ruleService.EvaluateAsync(dto.AnomalyType, "Cold-Chain Sensitive Cargo", dto.CorridorLocation, dto.Severity, HttpContext.RequestAborted);
             var shipmentId = string.IsNullOrWhiteSpace(dto.ShipmentId)
                 ? $"SHP-{Random.Shared.Next(1200, 1999)}"
                 : dto.ShipmentId.Trim().ToUpperInvariant();
@@ -187,10 +255,10 @@ namespace OpsRescue.Controllers
                 Cargo = "Cold-Chain Sensitive Cargo",
                 Quantity = "Automated Telemetry",
                 Route = dto.CorridorLocation,
-                Severity = dto.Severity,
+                Severity = ruleMatch?.Severity ?? dto.Severity,
                 Status = "Active Triage",
                 Origin = dto.EventSource,
-                RuleCode = "IOT-AUTO",
+                RuleCode = ruleMatch?.RuleCode ?? "IOT-AUTO",
                 IncidentId = incident.IncidentId,
                 CreatedAt = now
             };
@@ -236,6 +304,7 @@ namespace OpsRescue.Controllers
         {
             Id = e.EventId,
             Time = e.EventTime,
+            Timestamp = DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc),
             Title = e.Title,
             ShipmentId = e.ShipmentId,
             Cargo = e.Cargo,
@@ -247,5 +316,33 @@ namespace OpsRescue.Controllers
             Rule = e.RuleCode,
             IncidentId = e.IncidentId
         };
+
+        private static DetectionRuleDto MapRule(DetectionRule rule) => new()
+        {
+            Id = rule.Id,
+            RuleCode = rule.RuleCode,
+            Name = rule.Name,
+            Description = rule.Description,
+            Scope = rule.Scope,
+            ThresholdLabel = rule.ThresholdLabel,
+            KeywordsCsv = rule.KeywordsCsv,
+            DefaultSeverity = rule.DefaultSeverity,
+            IsActive = rule.IsActive,
+            UpdatedAt = DateTime.SpecifyKind(rule.UpdatedAt, DateTimeKind.Utc)
+        };
+
+        private async Task BroadcastRulesAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                var rules = await _ruleService.GetAllAsync(cancellationToken);
+                await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup)
+                    .SendAsync("DetectionRulesUpdated", rules.Select(MapRule).ToList(), cancellationToken);
+            }
+            catch
+            {
+                // SignalR updates are non-blocking for rule administration.
+            }
+        }
     }
 }

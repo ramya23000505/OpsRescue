@@ -1,17 +1,13 @@
 -- database/seeds/003_seed_day2_data.sql
--- DEV / DEMO ONLY: Contains TRUNCATE TABLE. Exclude from production deployments.
+-- Non-destructive demo seed; safe to re-run against an existing database.
 USE `opsrescue`;
 SET NAMES utf8mb4;
 
 SET FOREIGN_KEY_CHECKS = 0;
-TRUNCATE TABLE `accountability_trust_scores`;
-TRUNCATE TABLE `manager_approval_logs`;
-TRUNCATE TABLE `recovery_executions`;
-TRUNCATE TABLE `incident_timeline_events`;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- 1. Incident Timeline Events (Module 7)
-INSERT INTO `incident_timeline_events`
+INSERT IGNORE INTO `incident_timeline_events`
 (`incident_id`, `event_time`, `stage`, `title`, `description`, `severity_badge`, `source`)
 VALUES
 ('INC-1004', '2026-11-25 09:30:00', 'Event Ingestion', 'Cold-Chain IoT Sensor Alert Triggered', 'Reefer Unit TRK-882 telemetry flagged compressor cycle drop and thermal rise to +4.5°C on NH-544.', 'CRITICAL P1', 'Carrier IoT Telematics'),
@@ -36,21 +32,21 @@ VALUES
 ('INC-1005', '2026-11-25 05:40:00', 'Exception Detection', 'Hold Status Placed on Cargo', 'Port authority initiated manual inspection hold on Bay C-12.', 'HIGH P2', 'Port Authority Feed');
 
 -- 2. Recovery Executions (Module 6)
-INSERT INTO `recovery_executions`
+INSERT IGNORE INTO `recovery_executions`
 (`execution_id`, `incident_id`, `strategy_id`, `strategy_name`, `dispatched_at`, `estimated_rendezvous_at`, `status`, `assigned_partner`, `vehicle_id`, `current_location`, `action_notes`)
 VALUES
 ('EXEC-901', 'INC-1004', 'STRAT-01', 'Salem Cold-Storage Transfer & Dry Ice Intervention', '2026-11-25 09:42:00', '2026-11-25 10:18:00', 'Dispatched', 'TransExpress Logistics (Ravi Kumar)', 'TRK-882 (Reefer Unit)', 'Salem Highway Toll Plaza KM 18', 'Emergency cold-chain transfer dispatched with certified dry-ice recharge unit.'),
 ('EXEC-902', 'INC-1001', 'STRAT-02', 'Heavy-Duty Prime Mover Tow & Swap', '2026-11-25 08:35:00', '2026-11-25 09:15:00', 'Rendezvous', 'Apex Recovery Fleet', 'TOW-401', 'NH-48 KM 141.8', 'Tow truck on site; hitching trailer for swap to secondary depot.');
 
 -- 3. Manager Approval Logs (Module 5)
-INSERT INTO `manager_approval_logs`
+INSERT IGNORE INTO `manager_approval_logs`
 (`incident_id`, `strategy_id`, `strategy_name`, `approved_by`, `approved_at`, `approval_tier`, `notes`)
 VALUES
 ('INC-1004', 'STRAT-01', 'Salem Cold-Storage Transfer & Dry Ice Intervention', 'Alex Mercer', '2026-11-25 09:40:12', 'Tier 1 Auto-Approved', 'Pre-authorized for pharma reefer excursion under ₹ 1,00,000 threshold.'),
 ('INC-1001', 'STRAT-02', 'Heavy-Duty Prime Mover Tow & Swap', 'Alex Mercer', '2026-11-25 08:32:45', 'Tier 2 Manager Approved', 'Approved secondary prime mover allocation to prevent factory line stoppage.');
 
 -- 4. Accountability & Trust Score (Module 9)
-INSERT INTO `accountability_trust_scores`
+INSERT IGNORE INTO `accountability_trust_scores`
 (`incident_id`, `recovery_strategy_id`, `predicted_recovery_time_mins`, `actual_recovery_time_mins`, `trust_score_pct`, `prediction_accuracy_grade`, `variance_reason`, `evaluated_at`)
 VALUES
 ('INC-1004', 'STRAT-01', 42, 38, 96.40, 'High Confidence (Grade A)', 'Intervention completed 4 minutes faster than predicted due to rapid relief unit dispatch.', '2026-11-25 10:45:00'),

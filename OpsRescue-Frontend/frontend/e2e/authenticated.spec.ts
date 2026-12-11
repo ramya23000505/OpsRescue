@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+﻿import { test, expect } from '@playwright/test';
 
 const roles = [
   { name: 'ADMIN', email: process.env.E2E_ADMIN_EMAIL, password: process.env.E2E_ADMIN_PASSWORD },
@@ -11,7 +11,7 @@ for (const role of roles) {
     test.skip(!role.email || !role.password, `Not executed: E2E_${role.name}_EMAIL/E2E_${role.name}_PASSWORD is not configured`);
 
     const login = await request.post('/api/auth/login', {
-      data: { email: role.email, password: role.password },
+      data: { emailOrUsername: role.email, password: role.password },
     });
     expect(login.ok()).toBeTruthy();
     const body = await login.json();
@@ -23,3 +23,4 @@ for (const role of roles) {
     expect(events.ok()).toBeTruthy();
   });
 }
+

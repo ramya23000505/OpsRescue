@@ -1,4 +1,4 @@
-﻿using OpsRescue.Models;
+using OpsRescue.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace OpsRescue.Data
@@ -28,6 +28,7 @@ namespace OpsRescue.Data
         public DbSet<ManagerApprovalLog> ManagerApprovalLogs { get; set; }
         public DbSet<AccountabilityTrustScore> AccountabilityTrustScores { get; set; }
         public DbSet<OperationalEvent> OperationalEvents { get; set; }
+        public DbSet<DetectionRule> DetectionRules { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

@@ -39,6 +39,9 @@ namespace OpsRescue.Models
         [Column("created_at")]
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+        [Column("origin_event_id"), MaxLength(50)]
+        public string? OriginEventId { get; set; }
+
         // Navigation Properties
         public ImpactBlastRadius? BlastRadius { get; set; }
         public List<ImpactExposureDossier> ExposureDossiers { get; set; } = new();

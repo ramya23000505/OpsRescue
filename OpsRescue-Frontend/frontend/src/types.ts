@@ -8,6 +8,7 @@ export type EventStatus = 'Active Triage' | 'Pending Triage' | 'Triaged' | 'Esca
 export interface EventRecord {
   id: string;
   time: string;
+  timestamp?: string;
   title: string;
   shipmentId: string;
   cargo: string;
@@ -20,6 +21,19 @@ export interface EventRecord {
   incidentId?: string;
 }
 
+export interface DetectionRule {
+  id: number;
+  ruleCode: string;
+  name: string;
+  description: string;
+  scope: string;
+  thresholdLabel: string;
+  keywordsCsv: string;
+  defaultSeverity: string;
+  isActive: boolean;
+  updatedAt: string;
+}
+
 export interface Incident {
   id: string;
   title: string;
@@ -28,6 +42,7 @@ export interface Incident {
   severity: Severity;
   status: IncidentStatus;
   eventId: string;
+  originEventId?: string;
   type: string;
   carrier: string;
   driver: string;
