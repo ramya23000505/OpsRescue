@@ -40,6 +40,8 @@ export interface AuthResponse {
   email: string;
   role: UserRole;
   token: string;
+  approvalStatus?: 'Pending' | 'Approved' | 'Rejected' | string;
+  message?: string;
   roleProfile: RoleProfile;
 }
 
@@ -71,6 +73,27 @@ export interface RegisterPayload {
   companyName?: string;
   vehicleNumber?: string;
   operatingLocation?: string;
+}
+
+export interface RegistrationRequest {
+  userId: number;
+  fullName: string;
+  username: string;
+  email: string;
+  phoneNumber: string;
+  role: RegistrationRole | 'Admin';
+  employeeId?: string;
+  department?: string;
+  branchLocation?: string;
+  designation?: string;
+  partnerId?: string;
+  companyName?: string;
+  vehicleNumber?: string;
+  operatingLocation?: string;
+  approvalStatus: string;
+  createdAt: string;
+  reviewedBy?: number | null;
+  reviewedAt?: string | null;
 }
 
 export const DEFAULT_ROLE_FIELDS: RoleFieldsResponse = {

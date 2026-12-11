@@ -40,6 +40,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [role, setRole] = useState<RegistrationRole>('Operations Manager');
   const [roleFields, setRoleFields] = useState<RoleFieldsResponse>(DEFAULT_ROLE_FIELDS);
   const registering = mode === 'register';
@@ -58,7 +59,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     const form = new FormData(event.currentTarget);
     const fieldValue = (name: string) => String(form.get(name) ?? '').trim();
     try {
-      let authenticatedUser;
       if (registering) {
         const optionalRoleFields: Partial<Record<RoleFieldKey, string>> = {};
         const activeRoleFields = roleFields.roles[role] ?? DEFAULT_ROLE_FIELDS.roles[role];
@@ -76,14 +76,16 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           role,
           ...optionalRoleFields,
         };
-        authenticatedUser = await register(payload);
+        const response = await register(payload);
+        setRegistrationSubmitted(true);
+        setError(response.message ?? 'Registration submitted. An administrator must approve your account before you can sign in.');
       } else {
-        authenticatedUser = await login({
+        const authenticatedUser = await login({
           emailOrUsername: fieldValue('emailOrUsername'),
           password: String(form.get('password') ?? ''),
         });
+        navigate(ROLE_DASHBOARD_PATHS[authenticatedUser.role], { replace: true });
       }
-      navigate(ROLE_DASHBOARD_PATHS[authenticatedUser.role], { replace: true });
     } catch (reason) {
       setError(reason instanceof ApiError || reason instanceof Error ? reason.message : 'Authentication failed. Please try again.');
     } finally {
@@ -113,6 +115,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <div className="eyebrow">{registering ? 'CREATE YOUR WORKSPACE ACCESS' : 'SECURE OPERATIONS ACCESS'}</div>
           <h2>{registering ? 'Create your account' : 'Sign in to OpsRescue'}</h2>
           <p className="auth-intro">{registering ? 'Choose your account role and complete the fields for your profile.' : 'Continue to your assigned operations workspace.'}</p>
+          {registrationSubmitted && registering && <div className="form-success" role="status">Registration submitted. Your account is pending administrator approval. <Link to="/login">Go to sign in</Link> after approval.</div>}
           <form className={`auth-form ${registering ? 'auth-registration-form' : ''}`} onSubmit={submit}>
             {registering ? (
               <>

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace OpsRescue.Models
@@ -30,6 +30,15 @@ namespace OpsRescue.Models
 
         [Required, Column("role"), MaxLength(50)]
         public string Role { get; set; } = string.Empty;
+
+        [Required, Column("approval_status"), MaxLength(20)]
+        public string ApprovalStatus { get; set; } = "Approved";
+
+        [Column("reviewed_by")]
+        public int? ReviewedBy { get; set; }
+
+        [Column("reviewed_at")]
+        public DateTime? ReviewedAt { get; set; }
 
         [Column("created_at")]
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

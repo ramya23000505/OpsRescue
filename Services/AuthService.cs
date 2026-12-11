@@ -24,6 +24,8 @@ namespace OpsRescue.Services
 
         private static readonly HashSet<string> PublicRegistrationRoles = new(StringComparer.Ordinal)
         {
+            "Operations Manager",
+            "Operations User",
             "Delivery Partner"
         };
 
@@ -60,8 +62,8 @@ namespace OpsRescue.Services
             if (!PublicRegistrationRoles.Contains(dto.Role))
                 throw new ArgumentException("This role cannot be created through public registration. Contact an administrator.");
 
-            var user = await CreateUserAsync(dto, allowAdmin: false, requireFirstAdmin: false);
-            return BuildAuthResponse(user);
+            var user = await CreateUserAsync(dto, allowAdmin: false, requireFirstAdmin: false, approvalStatus: "Pending");
+            return BuildAuthResponse(user, includeToken: false, message: "Registration submitted. An Administrator must approve your account before you can sign in.");
         }
 
         public async Task<int> CreateAdminAsync(RegisterDto dto, int actorUserId)
@@ -70,7 +72,7 @@ namespace OpsRescue.Services
                 throw new ArgumentException("Role must be Admin when creating an administrator account.");
 
             ValidateAdminPassword(dto.Password);
-            var user = await CreateUserAsync(dto, allowAdmin: true, requireFirstAdmin: false);
+            var user = await CreateUserAsync(dto, allowAdmin: true, requireFirstAdmin: false, approvalStatus: "Approved");
             _logger.LogWarning(
                 "Admin account created through the authorized Admin API. ActorUserId={ActorUserId}, NewUserId={NewUserId}.",
                 actorUserId,
@@ -83,7 +85,7 @@ namespace OpsRescue.Services
             if (!KnownRoles.Contains(dto.Role) || string.Equals(dto.Role, "Admin", StringComparison.Ordinal))
                 throw new ArgumentException("Choose an operational or Delivery Partner role for this account.");
 
-            var user = await CreateUserAsync(dto, allowAdmin: false, requireFirstAdmin: false);
+            var user = await CreateUserAsync(dto, allowAdmin: false, requireFirstAdmin: false, approvalStatus: "Approved");
             _logger.LogInformation(
                 "User account provisioned by an Admin. ActorUserId={ActorUserId}, NewUserId={NewUserId}, Role={Role}.",
                 actorUserId,
@@ -98,7 +100,7 @@ namespace OpsRescue.Services
                 throw new ArgumentException("Role must be Admin for initial provisioning.");
 
             ValidateAdminPassword(dto.Password);
-            var user = await CreateUserAsync(dto, allowAdmin: true, requireFirstAdmin: true);
+            var user = await CreateUserAsync(dto, allowAdmin: true, requireFirstAdmin: true, approvalStatus: "Approved");
             _logger.LogWarning(
                 "Initial Admin account provisioned by the local one-time bootstrap command. UserId={UserId}.",
                 user.Id);
@@ -122,6 +124,11 @@ namespace OpsRescue.Services
                 throw new UnauthorizedAccessException("Invalid credentials.");
             }
 
+            if (string.Equals(user.ApprovalStatus, "Pending", StringComparison.OrdinalIgnoreCase))
+                throw new AccountApprovalException("Your account is pending Admin approval.");
+            if (string.Equals(user.ApprovalStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                throw new AccountApprovalException("Your registration request has been rejected by an Administrator.");
+
             return BuildAuthResponse(user);
         }
 
@@ -131,7 +138,7 @@ namespace OpsRescue.Services
             return user == null ? null : BuildAuthResponse(user, includeToken: false);
         }
 
-        private async Task<User> CreateUserAsync(RegisterDto dto, bool allowAdmin, bool requireFirstAdmin)
+        private async Task<User> CreateUserAsync(RegisterDto dto, bool allowAdmin, bool requireFirstAdmin, string approvalStatus)
         {
             ValidateDto(dto);
 
@@ -171,6 +178,7 @@ namespace OpsRescue.Services
                         Email = dto.Email,
                         PhoneNumber = dto.PhoneNumber,
                         Role = dto.Role,
+                        ApprovalStatus = approvalStatus,
                         CreatedAt = DateTime.UtcNow
                     };
 
@@ -279,7 +287,7 @@ namespace OpsRescue.Services
             }
         }
 
-        private AuthResponseDto BuildAuthResponse(User user, bool includeToken = true)
+        private AuthResponseDto BuildAuthResponse(User user, bool includeToken = true, string? message = null)
         {
             object? roleProfile = user.Role switch
             {
@@ -316,6 +324,8 @@ namespace OpsRescue.Services
                 Email = user.Email,
                 Role = user.Role,
                 Token = includeToken ? _jwtService.GenerateToken(user.Id, user.Username, user.Email, user.Role) : string.Empty,
+                ApprovalStatus = user.ApprovalStatus,
+                Message = message,
                 RoleProfile = roleProfile
             };
         }

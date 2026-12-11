@@ -19,7 +19,7 @@ interface AuthContextValue {
   apiStatus: ApiConnectionStatus;
   accessDenied: string | null;
   login: (payload: LoginPayload) => Promise<AuthenticatedUser>;
-  register: (payload: RegisterPayload) => Promise<AuthenticatedUser>;
+  register: (payload: RegisterPayload) => Promise<AuthResponse>;
   refreshUser: () => Promise<AuthenticatedUser | null>;
   logout: () => void;
   clearAccessDenied: () => void;
@@ -74,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (payload: LoginPayload) => establishSession(await apiLogin(payload)), [establishSession]);
-  const register = useCallback(async (payload: RegisterPayload) => establishSession(await apiRegister(payload)), [establishSession]);
+  const register = useCallback(async (payload: RegisterPayload) => apiRegister(payload), []);
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);

@@ -3,8 +3,8 @@ import { Activity, ArrowRight, Building2, RefreshCw, ShieldCheck, Truck, Users }
 import { Link } from 'react-router-dom';
 import { KpiCard, StatusBadge } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
-import { apiGetRoleDashboard, ApiError } from '../services/api';
-import type { UserRole } from '../types/auth';
+import { apiDecideRegistrationRequest, apiGetRegistrationRequests, apiGetRoleDashboard, ApiError } from '../services/api';
+import type { RegistrationRequest, UserRole } from '../types/auth';
 
 const workspaceLinks = [
   { to: '/control-tower', label: 'Control Tower', detail: 'Operational overview and active incident queue' },
@@ -22,6 +22,9 @@ export function RoleDashboard({ role }: { role: UserRole }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [registrationRequests, setRegistrationRequests] = useState<RegistrationRequest[]>([]);
+  const [requestBusy, setRequestBusy] = useState<number | null>(null);
+  const [requestFeedback, setRequestFeedback] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -38,6 +41,29 @@ export function RoleDashboard({ role }: { role: UserRole }) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [role, refreshUser, reload]);
+
+  useEffect(() => {
+    if (role !== 'Admin') return undefined;
+    let active = true;
+    void apiGetRegistrationRequests('Pending')
+      .then((requests) => { if (active) setRegistrationRequests(requests); })
+      .catch((reason: unknown) => { if (active) setRequestFeedback(reason instanceof Error ? reason.message : 'Unable to load registration requests.'); });
+    return () => { active = false; };
+  }, [role, reload]);
+
+  const decideRequest = async (request: RegistrationRequest, decision: 'Approved' | 'Rejected') => {
+    setRequestBusy(request.userId);
+    setRequestFeedback('');
+    try {
+      await apiDecideRegistrationRequest(request.userId, decision);
+      setRegistrationRequests((current) => current.filter((item) => item.userId !== request.userId));
+      setRequestFeedback(`${request.fullName} was ${decision.toLowerCase()}.`);
+    } catch (reason) {
+      setRequestFeedback(reason instanceof Error ? reason.message : 'Unable to update this registration request.');
+    } finally {
+      setRequestBusy(null);
+    }
+  };
 
   const roleProfile = user?.roleProfile;
   const profileFields = roleProfile ? Object.entries(roleProfile) : [];
@@ -66,6 +92,33 @@ export function RoleDashboard({ role }: { role: UserRole }) {
           <KpiCard label="ADMINS" value={String(dashboardData.adminCount ?? 0).padStart(2, '0')} detail="Platform administrators" icon={ShieldCheck} tone="red" />
           <KpiCard label="OPERATIONS STAFF" value={String((dashboardData.operationsManagerCount ?? 0) + (dashboardData.operationsUserCount ?? 0)).padStart(2, '0')} detail={`${dashboardData.operationsManagerCount ?? 0} Managers · ${dashboardData.operationsUserCount ?? 0} Triage Users`} icon={Building2} tone="yellow" />
           <KpiCard label="DELIVERY PARTNERS" value={String(dashboardData.deliveryPartnerCount ?? 0).padStart(2, '0')} detail="Active fleet operators" icon={Truck} tone="green" />
+        </section>
+      )}
+
+      {role === 'Admin' && (
+        <section className="panel queue-panel" aria-labelledby="registration-queue-title">
+          <div className="panel-heading queue-heading">
+            <div><div className="eyebrow">ADMIN REVIEW</div><h2 id="registration-queue-title">Registration approval queue</h2><p>Review self-service accounts before they receive access.</p></div>
+            <span className="status-badge status-warning">{registrationRequests.length} pending</span>
+          </div>
+          {requestFeedback && <div className="queue-feedback" role="status">{requestFeedback}</div>}
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead><tr><th>APPLICANT</th><th>ROLE</th><th>PROFILE DETAILS</th><th>SUBMITTED</th><th>ACTIONS</th></tr></thead>
+              <tbody>
+                {registrationRequests.length === 0 ? <tr><td colSpan={5} className="empty-state">No pending registration requests.</td></tr> : registrationRequests.map((request) => {
+                  const details = [request.employeeId, request.department, request.branchLocation, request.partnerId, request.companyName, request.vehicleNumber, request.operatingLocation].filter(Boolean).join(' · ');
+                  return <tr key={request.userId}>
+                    <td><div className="table-main">{request.fullName}<span className="table-subline">{request.email} · @{request.username}</span></div></td>
+                    <td><StatusBadge status={request.role} /></td>
+                    <td className="table-muted">{details || 'No profile metadata'}</td>
+                    <td className="table-muted">{new Date(request.createdAt).toLocaleString()}</td>
+                    <td><div className="queue-actions"><button className="button button-small button-primary" type="button" disabled={requestBusy !== null} onClick={() => void decideRequest(request, 'Approved')}>Approve</button><button className="button button-small button-secondary" type="button" disabled={requestBusy !== null} onClick={() => void decideRequest(request, 'Rejected')}>Reject</button></div></td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 

@@ -1,4 +1,4 @@
-﻿namespace OpsRescue.DTOs
+namespace OpsRescue.DTOs
 {
     public class AuthResponseDto
     {
@@ -8,6 +8,8 @@
         public string Email { get; set; } = string.Empty;
         public string Role { get; set; } = string.Empty;
         public string Token { get; set; } = string.Empty;
+        public string ApprovalStatus { get; set; } = "Approved";
+        public string? Message { get; set; }
         public object? RoleProfile { get; set; } // Null for Admin; populated for the other 3 roles
     }
 }

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using OpsRescue.DTOs;
 using OpsRescue.Interface;
+using OpsRescue.Services;
 
 namespace OpsRescue.Controllers
 {
@@ -27,6 +28,8 @@ namespace OpsRescue.Controllers
                 commonFields = new[] { "firstName", "lastName", "username", "email", "phoneNumber", "password" },
                 roles = new Dictionary<string, string[]>
                 {
+                    ["Operations Manager"] = new[] { "employeeId", "department", "branchLocation", "designation" },
+                    ["Operations User"] = new[] { "employeeId", "department", "branchLocation", "designation" },
                     ["Delivery Partner"] = new[] { "partnerId", "companyName", "vehicleNumber", "operatingLocation" }
                 }
             };
@@ -61,7 +64,7 @@ namespace OpsRescue.Controllers
             try
             {
                 var result = await _authService.RegisterAsync(dto);
-                return Ok(result);
+                return Accepted(result);
             }
             catch (ArgumentException ex)
             {
@@ -130,6 +133,10 @@ namespace OpsRescue.Controllers
             {
                 var result = await _authService.LoginAsync(dto);
                 return Ok(result);
+            }
+            catch (AccountApprovalException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
             }
             catch (UnauthorizedAccessException)
             {

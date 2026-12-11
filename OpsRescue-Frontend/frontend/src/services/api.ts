@@ -6,6 +6,7 @@ import {
     type AuthResponse,
     type LoginPayload,
     type RegisterPayload,
+    type RegistrationRequest,
     type RoleFieldsResponse,
     type UserRole,
 } from '../types/auth';
@@ -159,6 +160,15 @@ export const apiGetRoleFields = async (): Promise<RoleFieldsResponse> => {
 
 export const apiGetMe = () => requestJson<AuthResponse>('/Auth/me');
 export const apiGetRoleDashboard = (role: UserRole) => requestJson<unknown>(ROLE_DASHBOARD_ENDPOINTS[role]);
+
+export const apiGetRegistrationRequests = (status = 'Pending') =>
+    requestJson<RegistrationRequest[]>(`/Admin/registration-requests?status=${encodeURIComponent(status)}`);
+
+export const apiDecideRegistrationRequest = (userId: number, decision: 'Approved' | 'Rejected') =>
+    requestJson<RegistrationRequest>(`/Admin/registration-requests/${userId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ decision }),
+    });
 
 export function normalizeIncident(raw: any, fallbackList: Incident[] = []): Incident {
     if (!raw || typeof raw !== 'object') throw new ApiError(502, 'The incidents API returned an invalid incident record.');

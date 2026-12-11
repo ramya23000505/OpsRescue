@@ -108,10 +108,9 @@ namespace OpsRescue.Controllers
                 .AsNoTracking()
                 .OrderByDescending(e => e.Id)
                 .Take(200)
-                .Select(e => MapToDto(e))
                 .ToListAsync();
 
-            return Ok(events);
+            return Ok(events.Select(MapToDto).ToList());
         }
 
         [HttpPost]
