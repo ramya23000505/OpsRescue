@@ -230,6 +230,14 @@ if (allowedOrigins.Length == 0 && builder.Environment.IsDevelopment())
     allowedOrigins = new[] { "http://localhost:5173", "https://localhost:5173" };
 }
 
+// The production frontend is currently hosted at this Vercel origin. Keep
+// CORS_ALLOWED_ORIGINS as the preferred deployment setting, but avoid a
+// silent browser-wide failure when Render has not yet received that variable.
+if (allowedOrigins.Length == 0 && !builder.Environment.IsDevelopment())
+{
+    allowedOrigins = new[] { "https://ops-rescue.vercel.app" };
+}
+
 allowedOrigins = allowedOrigins.Select(origin =>
 {
     if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
@@ -274,6 +282,7 @@ builder.Services.AddScoped<IExecutionService, ExecutionService>();
 builder.Services.AddScoped<IControlTowerService, ControlTowerService>();
 builder.Services.AddScoped<IPolicyService, PolicyService>();
 builder.Services.AddScoped<ITrustScoreService, TrustScoreService>();
+builder.Services.AddScoped<IDetectionRuleService, DetectionRuleService>();
 
 var app = builder.Build();
 
@@ -397,6 +406,20 @@ if (app.Environment.IsDevelopment())
 
 if (!app.Environment.IsDevelopment())
 {
+    app.UseExceptionHandler(errorApp =>
+    {
+        errorApp.Run(async context =>
+        {
+            var exceptionFeature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+            app.Logger.LogError(exceptionFeature?.Error, "Unhandled API exception. TraceId={TraceId}", context.TraceIdentifier);
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                message = "The OpsRescue API encountered an internal error.",
+                traceId = context.TraceIdentifier
+            });
+        });
+    });
     app.UseHsts();
     app.Use(async (context, next) =>
     {
