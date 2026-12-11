@@ -1,5 +1,6 @@
 -- database/seeds/002_seed_operational_intelligence.sql
 -- DEV / DEMO ONLY: Contains TRUNCATE TABLE. Exclude from production deployments.
+USE `opsrescue`;
 SET NAMES utf8mb4;
 
 -- Disable foreign key checks for clean re-seeding
@@ -84,14 +85,6 @@ VALUES
 ('INC-1001', 'CONS-FORTIS', 'Fortis Health Network', 3, 'EndConsignee', 'Tier 3 · Strategic Consignee', 'Penalty: ₹ 45,000 / hr', '{"Campus":"Bannerghatta Center"}'),
 ('INC-1001', 'CONS-STATE-DEP', 'State Medical Depository', 3, 'EndConsignee', 'Low Stockout Hazard', 'Regulatory Buffer: 4h 30m', '{"Depot":"Bangalore Central Depot"}'),
 
-('INC-1002', 'INC-1002', 'INC-1002', 0, 'IncidentOrigin', 'CRITICAL BLOCKAGE', 'Mumbai-Pune Expressway KM 42 Ghat landslide', '{"Location":"Khandala Ghat KM 42","Severity":"Critical P1"}'),
-('INC-1002', 'SHP-1058', 'SHP-1058 (Automotive Components)', 1, 'DirectDisruption', 'Route Blocked (+2h 10m)', 'Heavy commercial transmission sub-assemblies', '{"Shipment":"SHP-1058","Carrier":"MH-12-TR-402"}'),
-('INC-1002', 'FAC-PUNE-BYPASS', 'Khopoli Old Highway Bypass', 1, 'Facility', 'Alternate Corridor Available', 'Police-escorted bypass route', '{"FacilityType":"Alternate Route"}'),
-('INC-1002', 'PO-88101', 'PO-88101 (Tata Motors)', 2, 'DownstreamPO', 'Assembly line risk in 50 mins', 'Value: ₹ 35.0 Lakhs', '{"RemainingBuffer":"50 mins"}'),
-('INC-1002', 'PO-88109', 'PO-88109 (Bajaj Auto)', 2, 'DownstreamPO', 'Production shift at risk', 'Value: ₹ 17.5 Lakhs', '{"RemainingBuffer":"70 mins"}'),
-('INC-1002', 'CONS-TATA-PIMPRI', 'Tata Motors Commercial Vehicles', 3, 'EndConsignee', 'Final assembly line stop hazard', 'Tier 1 · Strategic Plant', '{"Campus":"Pimpri Manufacturing Plant","PenaltyRate":"₹ 50,000 / hr"}'),
-('INC-1002', 'CONS-BAJAJ-CHAKAN', 'Bajaj Auto Plant 2', 3, 'EndConsignee', 'Morning production shift at risk', 'Tier 2 · Strategic Consignee', '{"Campus":"Chakan MIDC Industrial Area","PenaltyRate":"₹ 25,000 / hr"}'),
-
 ('INC-1004', 'INC-1004', 'INC-1004', 0, 'IncidentOrigin', 'CRITICAL EXCURSION', 'NH-544 Reefer Alarm (+4.5°C)', '{"Location":"NH-544 Bypass","Severity":"Critical P1"}'),
 ('INC-1004', 'SHP-1103', 'SHP-1103 (Biologics)', 1, 'DirectDisruption', 'Critical Excursion (+1h 35m)', 'Current Temp: +4.5°C', '{"Batch":"#BIO-441","Carrier":"KA-01-MJ-1103"}'),
 ('INC-1004', 'PO-66201', 'PO-66201 (KMCH)', 2, 'DownstreamPO', 'Breach in 22 mins', 'Value: ₹ 45.0 Lakhs', '{"RemainingBuffer":"22 mins"}'),
@@ -113,13 +106,6 @@ VALUES
 ('INC-1001', 'PO-99104', 'CONS-APOLLO', 'DeliversTo', 'VIP TIER 1', 'Critical'),
 ('INC-1001', 'PO-99112', 'CONS-FORTIS', 'DeliversTo', 'TIER 3', 'High'),
 ('INC-1001', 'FAC-BLR-SOUTH', 'CONS-STATE-DEP', 'DeliversTo', 'REGULATORY BUFFER', 'Warning'),
-
-('INC-1002', 'INC-1002', 'SHP-1058', 'Triggers', 'LANDSLIDE BLOCKAGE', 'Critical'),
-('INC-1002', 'INC-1002', 'FAC-PUNE-BYPASS', 'ReroutesTo', 'OLD HIGHWAY BYPASS', 'High'),
-('INC-1002', 'SHP-1058', 'PO-88101', 'Carries', 'TATA MOTORS JIT', 'Critical'),
-('INC-1002', 'SHP-1058', 'PO-88109', 'Carries', 'BAJAJ PRODUCTION', 'High'),
-('INC-1002', 'PO-88101', 'CONS-TATA-PIMPRI', 'DeliversTo', 'ASSEMBLY LINE', 'Critical'),
-('INC-1002', 'PO-88109', 'CONS-BAJAJ-CHAKAN', 'DeliversTo', 'PRODUCTION SHIFT', 'High'),
 
 ('INC-1004', 'INC-1004', 'SHP-1103', 'Triggers', 'TEMP EXCURSION', 'Critical'),
 ('INC-1004', 'SHP-1103', 'PO-66201', 'Carries', 'BUFFER 22m', 'Critical'),

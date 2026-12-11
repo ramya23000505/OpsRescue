@@ -1,5 +1,6 @@
 -- database/seeds/003_seed_day2_data.sql
 -- DEV / DEMO ONLY: Contains TRUNCATE TABLE. Exclude from production deployments.
+USE `opsrescue`;
 SET NAMES utf8mb4;
 
 SET FOREIGN_KEY_CHECKS = 0;
@@ -13,7 +14,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 INSERT INTO `incident_timeline_events`
 (`incident_id`, `event_time`, `stage`, `title`, `description`, `severity_badge`, `source`)
 VALUES
-('INC-1004', '2026-11-25 09:30:00', 'Event Ingestion', 'Cold-Chain IoT Sensor Alert Triggered', 'Reefer Unit KA-01-MJ-1103 telemetry flagged compressor cycle drop and thermal rise to +4.5°C on NH-544.', 'CRITICAL P1', 'Carrier IoT Telematics'),
+('INC-1004', '2026-11-25 09:30:00', 'Event Ingestion', 'Cold-Chain IoT Sensor Alert Triggered', 'Reefer Unit TRK-882 telemetry flagged compressor cycle drop and thermal rise to +4.5°C on NH-544.', 'CRITICAL P1', 'Carrier IoT Telematics'),
 ('INC-1004', '2026-11-25 09:32:00', 'Exception Detection', 'Automated Anomaly Verification', 'OpsRescue Engine verified temperature violation against critical bio-pharma threshold (+2°C to +8°C).', 'CRITICAL P1', 'Rule Engine'),
 ('INC-1004', '2026-11-25 09:34:15', 'Impact Propagation', 'Causal Impact Graph Computed', 'Determined blast radius of 11 entities (4 consignees including KMCH Hospital, ₹ 1.15 Cr cargo at risk).', 'HIGH P2', 'Impact Engine'),
 ('INC-1004', '2026-11-25 09:35:40', 'SLA Risk Assessment', 'Breach Probability Reached 96.5%', 'Calculated remaining buffer at 22 minutes. Liquidated damage exposure assessed at ₹ 95,000.', 'CRITICAL P1', 'SLA Risk Engine'),
@@ -39,7 +40,7 @@ INSERT INTO `recovery_executions`
 (`execution_id`, `incident_id`, `strategy_id`, `strategy_name`, `dispatched_at`, `estimated_rendezvous_at`, `status`, `assigned_partner`, `vehicle_id`, `current_location`, `action_notes`)
 VALUES
 ('EXEC-901', 'INC-1004', 'STRAT-01', 'Salem Cold-Storage Transfer & Dry Ice Intervention', '2026-11-25 09:42:00', '2026-11-25 10:18:00', 'Dispatched', 'TransExpress Logistics (Ravi Kumar)', 'TRK-882 (Reefer Unit)', 'Salem Highway Toll Plaza KM 18', 'Emergency cold-chain transfer dispatched with certified dry-ice recharge unit.'),
-('EXEC-902', 'INC-1001', 'STRAT-02', 'STRAT-02 · Relief Cross-Dock Transfer', '2026-11-25 08:35:00', '2026-11-25 09:15:00', 'Rendezvous', 'TransExpress Fast-Response Unit', 'TRK-RELIEF-401', 'NH-48 KM 141.8', 'Relief cross-dock unit on site; transferring cold-chain cargo to preserve the SLA window.');
+('EXEC-902', 'INC-1001', 'STRAT-02', 'Heavy-Duty Prime Mover Tow & Swap', '2026-11-25 08:35:00', '2026-11-25 09:15:00', 'Rendezvous', 'Apex Recovery Fleet', 'TOW-401', 'NH-48 KM 141.8', 'Tow truck on site; hitching trailer for swap to secondary depot.');
 
 -- 3. Manager Approval Logs (Module 5)
 INSERT INTO `manager_approval_logs`
