@@ -354,6 +354,51 @@ docker compose down -v
 docker compose up -d --build
 ```
  
+## Cloud Deployment (Vercel and Render)
+ 
+The hosted deployment runs the frontend on **Vercel**, the API on **Render**, and the database on a **managed MySQL 8.0** service.
+ 
+```mermaid
+flowchart LR
+    U[Browser] --> V["Vercel<br/>React + Vite frontend<br/>ops-rescue.vercel.app"]
+    V -->|"HTTPS REST /api"| R["Render web service<br/>ASP.NET Core 8 API<br/>opsrescue-api.onrender.com"]
+    V <-->|"WebSocket / SignalR /hubs"| R
+    R -->|"MySQL over TLS/SSL"| D[("Managed MySQL 8.0<br/>defaultdb")]
+```
+ 
+### 1. Frontend (Vercel)
+ 
+Set this in **Vercel Project Settings → Environment Variables**:
+ 
+```env
+VITE_API_BASE_URL=https://opsrescue-api.onrender.com/api
+```
+ 
+The frontend derives the SignalR hub address from `VITE_API_BASE_URL` (it removes `/api` and adds `/hubs/controltower`), so no separate hub variable is needed. `vercel.json` rewrites every route to `index.html` so deep links and page refreshes work.
+ 
+### 2. Backend (Render)
+ 
+Set these in the Render service's **Environment** settings. Store every value as a secret and never commit them:
+ 
+| Variable | Value |
+|---|---|
+| `DB_Connect` | Connection string for the managed MySQL database, with TLS/SSL enabled |
+| `JWT_KEY` | Random secret of at least 32 UTF-8 bytes |
+| `Jwt__Issuer` | `OpsRescueAPI` |
+| `Jwt__Audience` | `OpsRescueClient` |
+| `CORS_ALLOWED_ORIGINS` | The Vercel origin, for example `https://ops-rescue.vercel.app` |
+| `ASPNETCORE_ENVIRONMENT` | `Production` |
+ 
+### 3. Database
+ 
+Apply migrations `001` to `006` in order, then the seed you need, against the hosted database (named `defaultdb` here), using the same commands as in [Database Setup](#database-setup). The demo seeds contain `TRUNCATE TABLE`, so never re-run them on a database that holds real data.
+ 
+### 4. Verify the deployment
+ 
+- `GET https://opsrescue-api.onrender.com/health` returns `200` with `"database":"Available"`.
+- Sign in from the Vercel site. The header should show **API connected**.
+- The Live Delivery Map and Control Tower update without a page refresh, which confirms SignalR is connected.
+ 
 ## Security and Deployment Rules
  
 - Never commit `.env`, passwords, JWT keys, certificates, or private keys.
@@ -363,7 +408,7 @@ docker compose up -d --build
 - Keep LLM output advisory. Approval and execution must remain controlled by backend policy and authorization rules.
 - Use HTTPS for browser-facing production traffic.
 - Review `git diff --check`, `git status --short`, and `docker compose config` before committing deployment changes.
- 
+  
 ## Team
 
 **Thread Titans**
