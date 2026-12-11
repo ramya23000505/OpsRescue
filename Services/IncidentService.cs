@@ -131,7 +131,7 @@ namespace OpsRescue.Services
                     {
                         Id = t.Id,
                         EventTime = t.EventTime,
-                        EventTimeFormatted = t.EventTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                        EventTimeFormatted = DateTime.SpecifyKind(t.EventTime, DateTimeKind.Utc).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                         Stage = t.Stage,
                         Title = t.Title,
                         Description = t.Description,
@@ -189,6 +189,10 @@ namespace OpsRescue.Services
 
             var now = DateTime.UtcNow;
             var severity = string.IsNullOrWhiteSpace(dto.Severity) ? "P2 HIGH" : dto.Severity.Trim();
+            var eventId = string.IsNullOrWhiteSpace(dto.EventId)
+                ? $"EVT-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}"
+                : dto.EventId.Trim().ToUpperInvariant();
+            var pairedEvent = await _context.OperationalEvents.FirstOrDefaultAsync(item => item.EventId == eventId);
 
             var incident = new Incident
             {
@@ -203,8 +207,37 @@ namespace OpsRescue.Services
                 CargoValue = dto.CargoValue,
                 LiquidatedPenalty = dto.LiquidatedPenalty,
                 RemainingSlaBufferMinutes = dto.RemainingSlaBufferMinutes,
-                CreatedAt = now
+                CreatedAt = now,
+                OriginEventId = eventId
             };
+
+            if (pairedEvent is null)
+            {
+                pairedEvent = new OperationalEvent
+                {
+                    EventId = eventId,
+                    EventTime = now.ToString("hh:mm tt"),
+                    Title = dto.Title.Trim(),
+                    ShipmentId = dto.ShipmentId.Trim().ToUpperInvariant(),
+                    Cargo = "General cargo",
+                    Quantity = "Manual operations entry",
+                    Route = dto.Route.Trim(),
+                    Severity = severity,
+                    Status = "Escalated",
+                    Origin = "MANUAL",
+                    RuleCode = "MANUAL",
+                    CreatedAt = now
+                };
+                _context.OperationalEvents.Add(pairedEvent);
+            }
+            else
+            {
+                pairedEvent.Status = "Escalated";
+                pairedEvent.IncidentId = incidentId;
+                pairedEvent.RuleCode = string.IsNullOrWhiteSpace(pairedEvent.RuleCode) ? "MANUAL" : pairedEvent.RuleCode;
+            }
+            incident.Status = "Escalated";
+            pairedEvent.IncidentId = incidentId;
 
             var slaAssessment = new SlaRiskAssessment
             {
@@ -308,10 +341,10 @@ namespace OpsRescue.Services
                 IncidentId = incidentId,
                 EventTime = now,
                 Stage = "Incident Triage",
-                Title = "Incident Declared",
+                Title = $"Escalated from Event {eventId}",
                 Description = $"Incident {incidentId} created by {actorName} for shipment {slaAssessment.ShipmentId} on {slaAssessment.Route}.",
                 SeverityBadge = severity,
-                Source = string.IsNullOrWhiteSpace(dto.EventId) ? "Manual Entry" : $"Event {dto.EventId}"
+                Source = $"Event {eventId}"
             };
 
             incident.BlastRadius = blastRadius;
@@ -338,11 +371,17 @@ namespace OpsRescue.Services
             await _cache.RemoveAsync("opsrescue:controltower:dashboard");
 
             incident.SlaRiskAssessment = slaAssessment;
-            var result = MapToListDto(incident, dto.EventId);
+            var result = MapToListDto(incident, eventId);
 
             try
             {
                 await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("IncidentCreated", result);
+                await _hubContext.Clients.Group(IncidentHub.InternalOperationsGroup).SendAsync("EventCreated", new
+                {
+                    id = pairedEvent.EventId,
+                    incidentId,
+                    status = pairedEvent.Status
+                });
                 await _eventPublisher.PublishAsync("incident.escalated", result);
             }
             catch
@@ -433,7 +472,7 @@ namespace OpsRescue.Services
             {
                 Id = entry.Id,
                 EventTime = entry.EventTime,
-                EventTimeFormatted = entry.EventTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                EventTimeFormatted = DateTime.SpecifyKind(entry.EventTime, DateTimeKind.Utc).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                 Stage = entry.Stage,
                 Title = entry.Title,
                 Description = entry.Description,
@@ -507,7 +546,8 @@ namespace OpsRescue.Services
                 },
                 Vehicle = shipCtx?.AssignedVehicle ?? "KA-01-HH-9912",
                 Cargo = shipCtx?.Criticality ?? $"{FormatCurrency(i.CargoValue)} cargo",
-                EventId = linkedEventId ?? i.IncidentId switch
+                OriginEventId = i.OriginEventId,
+                EventId = linkedEventId ?? i.OriginEventId ?? i.IncidentId switch
                 {
                     "INC-1001" => "EVT-9401",
                     "INC-1002" => "EVT-9398",

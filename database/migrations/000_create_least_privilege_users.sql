@@ -3,6 +3,8 @@
 -- Note: Replace password placeholders from a secure secret store.
 --       Do NOT commit real passwords to Git.
 
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS `opsrescue`
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;

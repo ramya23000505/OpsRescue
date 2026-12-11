@@ -1,27 +1,16 @@
 -- database/seeds/002_seed_operational_intelligence.sql
--- DEV / DEMO ONLY: Contains TRUNCATE TABLE. Exclude from production deployments.
+-- Non-destructive demo seed; safe to re-run against an existing database.
 USE `opsrescue`;
 SET NAMES utf8mb4;
 
 -- Disable foreign key checks for clean re-seeding
 SET FOREIGN_KEY_CHECKS = 0;
-TRUNCATE TABLE `sla_shipment_contexts`;
-TRUNCATE TABLE `sla_contributing_factors`;
-TRUNCATE TABLE `sla_trend_points`;
-TRUNCATE TABLE `sla_risk_assessments`;
-TRUNCATE TABLE `simulation_strategies`;
-TRUNCATE TABLE `incident_simulations`;
-TRUNCATE TABLE `impact_graph_edges`;
-TRUNCATE TABLE `impact_graph_nodes`;
-TRUNCATE TABLE `impact_exposure_dossiers`;
-TRUNCATE TABLE `impact_blast_radiuses`;
-TRUNCATE TABLE `incidents`;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- =========================================================================
 -- 1. INCIDENTS BASE TABLE
 -- =========================================================================
-INSERT INTO `incidents`
+INSERT IGNORE INTO `incidents`
 (`incident_id`, `incident_type`, `root_cause`, `severity`, `propagation_model`, `status`, `cargo_value`, `liquidated_penalty`, `remaining_sla_buffer_minutes`)
 VALUES
 ('INC-1001', 'Cold-Chain Delay / Mechanical Immobilization', 'Mechanical brake caliper lock on NH-48 KM 142.4 (EVT-9401 Sensor Triggered)', 'CRITICAL P1', 'Active Causal Graph', 'Active Triage', 4850000.00, 13550000.00, 38),
@@ -33,7 +22,7 @@ VALUES
 -- =========================================================================
 -- 2. IMPACT BLAST RADIUS BREAKDOWN
 -- =========================================================================
-INSERT INTO `impact_blast_radiuses` (`incident_id`, `root_incidents`, `shipments`, `purchase_orders`, `consignees`)
+INSERT IGNORE INTO `impact_blast_radiuses` (`incident_id`, `root_incidents`, `shipments`, `purchase_orders`, `consignees`)
 VALUES
 ('INC-1001', 1, 3, 4, 6),
 ('INC-1002', 1, 2, 2, 3),
@@ -44,7 +33,7 @@ VALUES
 -- =========================================================================
 -- 3. IMPACT EXPOSURE DOSSIER (Consignees at Risk)
 -- =========================================================================
-INSERT INTO `impact_exposure_dossiers`
+INSERT IGNORE INTO `impact_exposure_dossiers`
 (`incident_id`, `entity_id`, `entity_name`, `tier`, `risk_level`, `location`, `po_reference`, `value_at_risk`, `buffer_remaining_minutes`, `sla_penalty_rate`, `clinical_or_business_impact`, `assigned_carrier`, `cargo_details`)
 VALUES
 ('INC-1001', 'CONS-APOLLO', 'Apollo Hospitals & Research Centre', 'Tier-1 Strategic Consignee', 'CRITICAL', 'BLR North Oncology Campus, Bangalore', 'PO-99104', 7200000.00, 38, '₹ 1.2 Lakh / hour', 'Outpatient surgery oncology ward stockout projected at 11:30 AM IST if cold-chain delivery is not intercepted.', 'TransExpress (TRK-882)', '2,400 Vaccine Vials (2°C - 8°C cold-chain verified)'),
@@ -72,7 +61,7 @@ VALUES
 -- =========================================================================
 -- 4. IMPACT GRAPH NODES
 -- =========================================================================
-INSERT INTO `impact_graph_nodes` (`incident_id`, `node_id`, `label`, `tier_level`, `node_type`, `status`, `subtitle`, `attributes_json`)
+INSERT IGNORE INTO `impact_graph_nodes` (`incident_id`, `node_id`, `label`, `tier_level`, `node_type`, `status`, `subtitle`, `attributes_json`)
 VALUES
 ('INC-1001', 'INC-1001', 'INC-1001', 0, 'IncidentOrigin', 'CRITICAL DELAY', 'NH-48 Caliper Lock (EVT-9401)', '{"Location":"NH-48 KM 142.4","Severity":"Critical P1"}'),
 ('INC-1001', 'SHP-1042', 'SHP-1042 (Vaccines)', 1, 'DirectDisruption', 'Critical Delay (+1h 48m)', 'Temp: +3.8°C (Cold-Chain OK)', '{"Batch":"#V-902","Quantity":"2,400 vials","Carrier":"TRK-882"}'),
@@ -95,7 +84,7 @@ VALUES
 -- =========================================================================
 -- 5. IMPACT GRAPH EDGES
 -- =========================================================================
-INSERT INTO `impact_graph_edges` (`incident_id`, `from_node`, `to_node`, `relationship`, `label`, `severity`)
+INSERT IGNORE INTO `impact_graph_edges` (`incident_id`, `from_node`, `to_node`, `relationship`, `label`, `severity`)
 VALUES
 ('INC-1001', 'INC-1001', 'SHP-1042', 'Triggers', 'STALL: NH-48', 'Critical'),
 ('INC-1001', 'INC-1001', 'SHP-1043', 'CoupledWith', 'COUPLED TRANSIT', 'High'),
@@ -116,7 +105,7 @@ VALUES
 -- =========================================================================
 -- 6. INCIDENT SIMULATIONS METADATA
 -- =========================================================================
-INSERT INTO `incident_simulations`
+INSERT IGNORE INTO `incident_simulations`
 (`incident_id`, `shipment_id`, `recommended_strategy_id`, `recommendation_summary`, `key_tradeoff_finding`, `why_recommended`, `why_rejected_alternatives`)
 VALUES
 ('INC-1001', 'SHP-1042', 'STRAT-02',
@@ -152,7 +141,7 @@ VALUES
 -- =========================================================================
 -- 7. SIMULATION STRATEGIES
 -- =========================================================================
-INSERT INTO `simulation_strategies`
+INSERT IGNORE INTO `simulation_strategies`
 (`incident_id`, `strategy_id`, `strategy_number`, `title`, `category_tag`, `description`, `is_recommended`, `recommendation_badge`, `predicted_delivery_time`, `delivery_margin`, `estimated_outlay`, `outlay_breakdown`, `expected_sla_outcome`, `sla_success_probability`, `liquidated_damages_impact`, `is_damages_avoided`, `operational_protocol`, `identified_constraints`, `operational_governance`, `required_approval_tier`, `governance_alert`)
 VALUES
 ('INC-1001', 'STRAT-01', 1, 'Alternate Route Bypass', 'Continuation', 'Expedited State Highway corridor bypassing KM 142 congestion node.', FALSE, NULL, '11:42 AM IST', '+12m Breach', 18500.00, 'Direct Fuel / Toll', 'Breach / Partial Penalty', 42.00, 45000.00, FALSE, 'Driver Murugan remains in vehicle TRK-882. Reroutes through SH-116. Zero cross-loading required.', 'Recurrence risk on alternator belt high. Exceeds permissible continuous driver duty limit by 38 mins.', NULL, 'Tier 1', NULL),
@@ -178,7 +167,7 @@ VALUES
 -- =========================================================================
 -- 8. SLA RISK ASSESSMENTS (1-to-1)
 -- =========================================================================
-INSERT INTO `sla_risk_assessments`
+INSERT IGNORE INTO `sla_risk_assessments`
 (`incident_id`, `shipment_id`, `route`, `severity`, `breach_probability`, `risk_tier`, `risk_baseline_delta`, `time_to_sla_breach_minutes`, `hard_breach_threshold_time`, `projected_delay`, `committed_sla_window`, `financial_exposure`, `financial_exposure_type`, `remaining_buffer_badge`)
 VALUES
 ('INC-1001', 'SHP-1042', 'Chennai → Bengaluru · NH-48 KM 142.4', 'CRITICAL P1', 94.20, 'Critical Risk', '+18.4% vs baseline', 38, '11:30 AM IST', '+1h 48m', '11:30 AM IST', 135000.00, 'Contractual liquidated damages', 'Remaining Buffer: 38 min'),
@@ -190,7 +179,7 @@ VALUES
 -- =========================================================================
 -- 9. SLA TREND POINTS
 -- =========================================================================
-INSERT INTO `sla_trend_points` (`incident_id`, `sort_order`, `time_label`, `normal_transit_probability`, `breach_curve_probability`, `is_current_point`, `is_hard_breach_threshold`)
+INSERT IGNORE INTO `sla_trend_points` (`incident_id`, `sort_order`, `time_label`, `normal_transit_probability`, `breach_curve_probability`, `is_current_point`, `is_hard_breach_threshold`)
 VALUES
 ('INC-1001', 1, '09:30', 5.00, 5.00, FALSE, FALSE),
 ('INC-1001', 2, '10:00', 6.20, 14.80, FALSE, FALSE),
@@ -208,7 +197,7 @@ VALUES
 -- =========================================================================
 -- 10. SLA CONTRIBUTING FACTORS
 -- =========================================================================
-INSERT INTO `sla_contributing_factors` (`incident_id`, `sort_order`, `factor_name`, `severity_badge`, `contribution_percentage`, `description`, `key_metrics_json`)
+INSERT IGNORE INTO `sla_contributing_factors` (`incident_id`, `sort_order`, `factor_name`, `severity_badge`, `contribution_percentage`, `description`, `key_metrics_json`)
 VALUES
 ('INC-1001', 1, 'Vehicle Immobilization', 'Critical · 58% Contributor', 58, 'Mechanical brake caliper issue on NH-48 KM 142.4. Awaiting mobile repair unit arrival.', '{"Sub-system":"Brake Caliper","Location":"NH-48 KM 142.4","ETA Mobile Van":"14 min","Delay Impact":"+52m delay"}'),
 ('INC-1001', 2, 'Route Congestion', 'High · 24% Contributor', 24, 'Peak expressway backlog entering Bengaluru South arterial corridor.', '{"Corridor":"BLR South Arterial","Traffic Flow":"18 / 55 km/h","Backlog Queue":"4.2 km queue","Delay Impact":"+28m delay"}'),
@@ -221,7 +210,7 @@ VALUES
 -- =========================================================================
 -- 11. SLA SHIPMENT CONTEXT
 -- =========================================================================
-INSERT INTO `sla_shipment_contexts` (`incident_id`, `consignee`, `master_sla`, `criticality`, `temperature_status`, `assigned_vehicle`)
+INSERT IGNORE INTO `sla_shipment_contexts` (`incident_id`, `consignee`, `master_sla`, `criticality`, `temperature_status`, `assigned_vehicle`)
 VALUES
 ('INC-1001', 'Apollo Hospitals & Research Centre', 'Tier 1 Cold-Chain Compliance', 'High-priority Medical Supplies (Vaccines)', 'Safe (+4.1°C)', 'TRK-882 (Reefer Unit)'),
 ('INC-1002', 'Tata Motors Commercial Vehicles', 'JIT Manufacturing Line Supply SLA', 'Production Critical Assembly', 'Ambient Normal', 'MH-12-TR-402 (Heavy Hauler)'),

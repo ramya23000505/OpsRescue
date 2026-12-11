@@ -1,6 +1,8 @@
 -- database/seeds/004_seed_events.sql
 -- Description: Idempotent seed data for operational_events
 
+SET NAMES utf8mb4;
+
 INSERT IGNORE INTO `operational_events`
 (`event_id`, `event_time`, `title`, `shipment_id`, `cargo`, `quantity`, `route`, `severity`, `status`, `origin`, `rule_code`, `incident_id`)
 VALUES

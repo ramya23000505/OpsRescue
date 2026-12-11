@@ -1,20 +1,33 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowRight, Clock3, FileText, Plus, RefreshCw, ShieldAlert, Siren, Stethoscope, Timer } from 'lucide-react';
 import { KpiCard, Modal, PageHeading, SeverityBadge, StatusBadge } from '../components/UI';
+import { FilterBar, type FilterChip } from '../components/FilterBar';
 import { useApp } from '../context/AppContext';
 import type { Incident, IncidentStatus, Severity } from '../types';
+import { formatIstDateTime, formatIstTime } from '../utils/time';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 const workflow: IncidentStatus[] = ['Investigating', 'Mitigating', 'Resolved'];
 
 export function Incidents() {
-  const { state, globalSearch, selectedIncidentId, setSelectedIncidentId, setIncidentStatus, addNote, createIncident, refresh } = useApp();
+  const { state, globalSearch, setGlobalSearch, selectedIncidentId, setSelectedIncidentId, setIncidentStatus, addNote, createIncident, refresh } = useApp();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('All Severities');
+  const [statusFilter, setStatusFilter] = useState('All Statuses');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [refreshing, setRefreshing] = useState(false);
   const [formError, setFormError] = useState('');
   const selected = state.incidents.find((incident) => incident.id === selectedIncidentId) ?? state.incidents[0];
   const timeline = selected ? state.timelines[selected.id] ?? [] : [];
+
+  useEffect(() => {
+    const requestedId = searchParams.get('incidentId');
+    if (requestedId && state.incidents.some((incident) => incident.id === requestedId)) setSelectedIncidentId(requestedId);
+  }, [searchParams, state.incidents, setSelectedIncidentId]);
 
   const criticalCount = state.incidents.filter((i) => i.severity.toUpperCase().includes('P1') || i.severity.toUpperCase().includes('CRITICAL')).length;
   const diagnosedCount = state.incidents.filter((i) => i.rootCause && !i.rootCause.toLowerCase().includes('pending')).length;
@@ -22,8 +35,36 @@ export function Incidents() {
 
   const filtered = useMemo(() => state.incidents.filter((incident) => {
     const query = `${globalSearch} ${search}`.trim().toLowerCase();
-    return !query || `${incident.id} ${incident.title} ${incident.shipmentId} ${incident.route} ${incident.status}`.toLowerCase().includes(query);
-  }), [state.incidents, globalSearch, search]);
+    const severity = incident.severity.toUpperCase();
+    const matchesSeverity = severityFilter === 'All Severities'
+      || (severityFilter === 'P1 Critical' && (severity.includes('P1') || severity.includes('CRITICAL')))
+      || (severityFilter === 'P2 High' && (severity.includes('P2') || severity.includes('HIGH')))
+      || (severityFilter === 'P3 Medium' && (severity.includes('P3') || severity.includes('MEDIUM')))
+      || (severityFilter === 'P4 Low' && (severity.includes('P4') || severity.includes('LOW')));
+    const matchesStatus = statusFilter === 'All Statuses'
+      || incident.status.toLowerCase() === statusFilter.toLowerCase();
+    const matchesSearch = !query || `${incident.id} ${incident.title} ${incident.shipmentId} ${incident.route} ${incident.status}`.toLowerCase().includes(query);
+    return matchesSearch && matchesSeverity && matchesStatus;
+  }).sort((a, b) => {
+    const aNumber = Number.parseInt(a.id.replace(/\D/g, ''), 10) || 0;
+    const bNumber = Number.parseInt(b.id.replace(/\D/g, ''), 10) || 0;
+    return sortOrder === 'desc' ? bNumber - aNumber : aNumber - bNumber;
+  }), [state.incidents, globalSearch, search, severityFilter, statusFilter, sortOrder]);
+
+  const filtersActive = Boolean(globalSearch.trim() || search.trim()) || severityFilter !== 'All Severities' || statusFilter !== 'All Statuses' || sortOrder !== 'desc';
+  const resetFilters = () => {
+    setGlobalSearch('');
+    setSearch('');
+    setSeverityFilter('All Severities');
+    setStatusFilter('All Statuses');
+    setSortOrder('desc');
+  };
+  const filterChips: FilterChip[] = [];
+  if (globalSearch.trim()) filterChips.push({ id: 'global-search', label: `Global search: ${globalSearch.trim()}`, onRemove: () => setGlobalSearch('') });
+  if (search.trim()) filterChips.push({ id: 'search', label: `Search: ${search.trim()}`, onRemove: () => setSearch('') });
+  if (severityFilter !== 'All Severities') filterChips.push({ id: 'severity', label: `Severity: ${severityFilter}`, onRemove: () => setSeverityFilter('All Severities') });
+  if (statusFilter !== 'All Statuses') filterChips.push({ id: 'status', label: `Status: ${statusFilter}`, onRemove: () => setStatusFilter('All Statuses') });
+  if (sortOrder !== 'desc') filterChips.push({ id: 'sort', label: 'Oldest first', onRemove: () => setSortOrder('desc') });
 
   const submitNote = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -46,7 +87,7 @@ export function Incidents() {
       status: 'Active Triage', eventId: 'MANUAL', type: title,
       carrier: 'Assignment pending', driver: 'Awaiting confirmation', vehicle: '—', cargo: 'General cargo',
       cargoValue: 'Pending assessment', contractualRisk: 'Pending assessment', targetSla: 'To be confirmed',
-      slaBuffer: 'Under review', createdAt: new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' }).format(new Date()),
+      slaBuffer: 'Under review', createdAt: new Date().toISOString(),
       rootCause: 'Initial investigation pending.',
     };
     await createIncident(incident);
@@ -68,15 +109,33 @@ export function Incidents() {
       <section className="kpi-grid" aria-label="Incident management metrics">
         <KpiCard label="TOTAL INCIDENTS" value={String(state.incidents.length).padStart(2, '0')} detail="Live MySQL incident records" icon={Siren} tone="blue" />
         <KpiCard label="CRITICAL (P1)" value={String(criticalCount).padStart(2, '0')} detail="Immediate response required" icon={ShieldAlert} tone="red" />
-        <KpiCard label="ACTIVE TRIAGE" value={String(state.incidents.filter((i) => i.status !== 'Resolved').length).padStart(2, '0')} detail="Open operational cases" icon={Timer} tone="yellow" />
+        <KpiCard label="OPEN CASES" value={String(state.incidents.filter((i) => i.status !== 'Resolved').length).padStart(2, '0')} detail="Non-resolved operational cases" icon={Timer} tone="yellow" />
         <KpiCard label="DIAGNOSED ROOT CAUSE" value={`${diagnosedPct}%`} detail="Across tracked incidents" icon={Stethoscope} tone="green" />
       </section>
 
       <section className="panel incident-queue-panel">
         <div className="panel-heading queue-heading">
-          <div><div className="panel-title-row"><h2>Incident Queue</h2><span className="queue-count-label">{state.incidents.length} records</span></div><p>Select an incident to inspect its dossier and lifecycle.</p></div>
-          <label className="table-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter incidents" aria-label="Filter incident queue" /></label>
+          <div><h2>Incident Queue</h2><p>Select an incident to inspect its dossier and lifecycle.</p></div>
         </div>
+        <FilterBar
+          queueLabel="incidents"
+          search={search}
+          onSearch={setSearch}
+          searchPlaceholder="Search incident ID, title, shipment, route, or status"
+          severity={severityFilter}
+          onSeverityChange={setSeverityFilter}
+          severityOptions={[{ value: 'All Severities', label: 'All severities' }, { value: 'P1 Critical', label: 'P1 Critical' }, { value: 'P2 High', label: 'P2 High' }, { value: 'P3 Medium', label: 'P3 Medium' }, { value: 'P4 Low', label: 'P4 Low' }]}
+          status={statusFilter}
+          onStatusChange={setStatusFilter}
+          statusOptions={[{ value: 'All Statuses', label: 'All statuses' }, { value: 'Active Triage', label: 'Active triage' }, { value: 'Action Required', label: 'Action required' }, { value: 'Investigating', label: 'Investigating' }, { value: 'Mitigating', label: 'Mitigating' }, { value: 'Pending Approval', label: 'Pending approval' }, { value: 'Escalated', label: 'Escalated' }, { value: 'Resolved', label: 'Resolved' }]}
+          sort={sortOrder}
+          onSortChange={(value) => setSortOrder(value as 'desc' | 'asc')}
+          sortOptions={[{ value: 'desc', label: 'Newest first' }, { value: 'asc', label: 'Oldest first' }]}
+          countLabel={`Showing ${filtered.length} of ${state.incidents.length} incidents`}
+          resetDisabled={!filtersActive}
+          onReset={resetFilters}
+          chips={filterChips}
+        />
         <div className="table-scroll">
           <table className="data-table incidents-table">
             <thead><tr><th>INCIDENT</th><th>SHIPMENT / ROUTE</th><th>SEVERITY</th><th>STATUS</th><th>CREATED</th></tr></thead>
@@ -85,8 +144,8 @@ export function Incidents() {
               <td><div className="table-main">{incident.shipmentId}<span className="table-subline">{incident.route}</span></div></td>
               <td><SeverityBadge severity={incident.severity} /></td>
               <td><StatusBadge status={incident.status} /></td>
-              <td className="table-muted">{incident.createdAt}</td>
-            </tr>)}{filtered.length === 0 && <tr><td colSpan={5} className="empty-state">No incidents match your search.</td></tr>}</tbody>
+              <td className="table-muted">{formatIstTime(incident.createdAt)}</td>
+            </tr>)}{filtered.length === 0 && <tr><td colSpan={5} className="empty-state"><div className="queue-empty-state"><span>{state.incidents.length === 0 ? 'No incidents are available yet.' : 'No incidents match the current filters.'}</span>{filtersActive && <button type="button" className="filter-empty-action" onClick={resetFilters}>Clear filters</button>}</div></td></tr>}</tbody>
           </table>
         </div>
       </section>
@@ -99,7 +158,7 @@ export function Incidents() {
           <article className="panel dossier-card">
             <div className="dossier-card-heading"><div><div className="eyebrow">INCIDENT RECORD</div><h3>Operational Context</h3></div><span className="record-id">{selected.id}</span></div>
             <div className="dossier-facts">
-              <div className="dossier-fact"><span>ORIGIN EVENT</span><strong>{selected.eventId}</strong></div>
+              <div className="dossier-fact"><span>ORIGIN EVENT</span><button className="text-button" type="button" onClick={() => selected.eventId && navigate(`/events?eventId=${encodeURIComponent(selected.eventId)}`)}>{selected.eventId || 'MANUAL'} →</button></div>
               <div className="dossier-fact"><span>SHIPMENT</span><strong>{selected.shipmentId}</strong><small>{selected.cargo}</small></div>
               <div className="dossier-fact"><span>ROUTE</span><strong>{selected.route}</strong><small>Target SLA {selected.targetSla} · Buffer {selected.slaBuffer}</small></div>
               <div className="dossier-fact"><span>CARRIER / DRIVER</span><strong>{selected.carrier} · {selected.driver}</strong><small>{selected.vehicle}</small></div>
@@ -110,8 +169,8 @@ export function Incidents() {
 
           <article className="panel timeline-card">
             <div className="dossier-card-heading"><div><div className="eyebrow">AUDIT TRAIL</div><h3>Lifecycle Timeline</h3></div><span className="timeline-count">{timeline.length} ENTRIES</span></div>
-            <div className="timeline-list">{timeline.map((entry) => <div className={`timeline-entry timeline-${entry.tone}`} key={entry.id}><div className="timeline-marker" /><div className="timeline-content"><div className="timeline-meta"><strong>{entry.title}</strong><time>{entry.time}</time></div><p>{entry.detail}</p></div></div>)}{timeline.length === 0 && <div className="timeline-empty">No lifecycle activity has been recorded.</div>}</div>
-            <div className="timeline-footer"><Clock3 size={13} /> All timestamps shown in UTC/IST <span>·</span> Persisted in MySQL audit trail</div>
+            <div className="timeline-list">{timeline.map((entry) => <div className={`timeline-entry timeline-${entry.tone}`} key={entry.id}><div className="timeline-marker" /><div className="timeline-content"><div className="timeline-meta"><strong>{entry.title}</strong><time>{formatIstDateTime(entry.time)}</time></div><p>{entry.detail}</p></div></div>)}{timeline.length === 0 && <div className="timeline-empty">No lifecycle activity has been recorded.</div>}</div>
+            <div className="timeline-footer"><Clock3 size={13} /> All timestamps shown in IST (UTC+5:30) <span>·</span> Persisted in MySQL audit trail</div>
           </article>
         </div>
       </section>}

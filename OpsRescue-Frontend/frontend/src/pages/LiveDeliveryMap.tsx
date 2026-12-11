@@ -24,6 +24,7 @@ import {
 } from '../services/api';
 
 import type { Severity } from '../types';
+import { formatIstTime } from '../utils/time';
 
 type MapFilter = 'all' | 'critical' | 'recovery' | 'pending';
 
@@ -147,7 +148,7 @@ export function LiveDeliveryMap() {
         <KpiCard label="TRACKED DELIVERIES" value={String(mapData?.totalTracked ?? 0).padStart(2, '0')} detail="Active monitored corridors" icon={Navigation} tone="blue" />
         <KpiCard label="CRITICAL (P1) ALERTS" value={String(mapData?.criticalCount ?? 0).padStart(2, '0')} detail="Pulsing red markers on map" icon={ShieldAlert} tone="red" />
         <KpiCard label="IN-FLIGHT RECOVERIES" value={String(mapData?.inRecoveryCount ?? 0).padStart(2, '0')} detail="Relief units dispatched" icon={Truck} tone="yellow" />
-        <KpiCard label="LAST TELEMETRY SYNC" value={mapData ? new Date(mapData.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'} detail="Auto-synced via SignalR" icon={Activity} tone="green" />
+        <KpiCard label="LAST TELEMETRY SYNC" value={mapData ? formatIstTime(mapData.syncedAt) : '—'} detail="Auto-synced via SignalR · IST" icon={Activity} tone="green" />
       </section>
 
       {error && (
