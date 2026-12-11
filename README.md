@@ -31,9 +31,9 @@ Detect disruptions, quantify their impact, recommend the best recovery, and meas
 - [Local Development](#local-development)
 - [Build and Test](#build-and-test)
 - [Docker Compose Deployment](#docker-compose-deployment)
+- [Cloud Deployment (Vercel and Render)](#cloud-deployment-vercel-and-render)
 - [Security and Deployment Rules](#security-and-deployment-rules)
 - [Team](#team)
- 
 ---
  
 ## Overview
